@@ -6,6 +6,7 @@ import { registrarAcoes, registrarAcoesDeMudanca, atualizarTela, barraDoTopo, se
 import { abrirFormularioDeGanho } from './ganhos.js';
 import { abrirCobranca } from './despesas.js';
 import { abrirFormularioDeMovimentacao } from './movimentacoes.js';
+import { abrirDiaDeTrabalho } from './diaristas.js';
 
 const TIPOS = [['todos', 'Tudo'], ['entrada', 'Entradas'], ['saida', 'Saídas'], ['transferencia', 'Transferências']];
 const SINAL = { entrada: '+', saida: '−', transferencia: '' };
@@ -17,9 +18,10 @@ registrarAcoes({
   ...acoesDoPeriodo('extrato', filtros),
   'extrato-tipo': elemento => { filtros.tipo = elemento.dataset.valor; filtros.categoria = 'todas'; atualizarTela(); },
   'extrato-abrir': elemento => {
-    const { ganho, cobranca, movimentacao } = elemento.dataset;
+    const { ganho, cobranca, movimentacao, diaDeTrabalho } = elemento.dataset;
     if (ganho) abrirFormularioDeGanho(obter('incomes', ganho));
     else if (cobranca) abrirCobranca(obter('bills', cobranca));
+    else if (diaDeTrabalho) abrirDiaDeTrabalho(diaDeTrabalho);
     else if (movimentacao) abrirFormularioDeMovimentacao(null, obter('moves', movimentacao));
   },
 });
@@ -36,7 +38,7 @@ export function renderizar() {
   let ultimoDia = '', linhas = '';
   for (const item of itens) {
     if (item.data !== ultimoDia) { linhas += `<div class="day-head">${dataPorExtenso(item.data)}</div>`; ultimoDia = item.data; }
-    const origem = item.ganhoId ? `data-ganho="${item.ganhoId}"` : item.cobrancaId ? `data-cobranca="${item.cobrancaId}"` : `data-movimentacao="${item.movimentacaoId}"`;
+    const origem = item.ganhoId ? `data-ganho="${item.ganhoId}"` : item.cobrancaId ? `data-cobranca="${item.cobrancaId}"` : item.diaDeTrabalhoId ? `data-dia-de-trabalho="${item.diaDeTrabalhoId}"` : `data-movimentacao="${item.movimentacaoId}"`;
     linhas += `<button class="row-item" data-acao="extrato-abrir" ${origem}><span class="dot" style="background:${item.cor}"></span>
       <div class="main"><div class="t">${escaparHtml(item.titulo)}</div><div class="s">${escaparHtml(item.detalhe)}</div></div>
       <div class="end"><div class="v num ${COR_DO_VALOR[item.tipo]}">${SINAL[item.tipo]}${emReais(Math.abs(item.valor))}</div></div></button>`;

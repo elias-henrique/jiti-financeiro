@@ -27,6 +27,9 @@ const DESENHOS = {
   baixo: '<path d="m6 9 6 6 6-6"/>',
   ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   pessoa: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+  pessoas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.9 2.9-6.2 6.5-6.2s6.5 2.3 6.5 6.2"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2c2.2.7 3.5 2.7 3.5 5.8"/>',
+  dinheiro: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>',
+  lixeira: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
   banco: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
 };
 

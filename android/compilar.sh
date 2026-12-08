@@ -40,7 +40,7 @@ mkdir -p "$SAIDA/assets/www" "$SAIDA/res" "$SAIDA/classes" "$SAIDA/dex"
 cp -r "$RAIZ/index.html" "$RAIZ/manifest.webmanifest" "$RAIZ/css" "$RAIZ/js" "$SAIDA/assets/www/"
 # Logo e ícones usados pelo app
 mkdir -p "$SAIDA/assets/www/icons"
-cp "$RAIZ/icons/jiti-financeiro-logo.png" "$RAIZ/icons/jiti-financeiro-favicon.svg" "$RAIZ/icons/jiti-financeiro-icon-192.png"   "$RAIZ/icons/jiti-financeiro-icon-512.png" "$RAIZ/icons/jiti-financeiro-icon-maskable.png" "$SAIDA/assets/www/icons/"
+cp "$RAIZ/icons/jiti-financeiro-logo.png" "$RAIZ/icons/jiti-financeiro-favicon.png" "$RAIZ/icons/jiti-financeiro-icon-192.png"   "$RAIZ/icons/jiti-financeiro-icon-512.png" "$RAIZ/icons/jiti-financeiro-icon-maskable.png" "$SAIDA/assets/www/icons/"
 
 echo "2/6 Recursos (ícones e tema)"
 # Inclui os ícones do launcher (res/mipmap-xxxhdpi), feitos a partir do mesmo desenho de icons/

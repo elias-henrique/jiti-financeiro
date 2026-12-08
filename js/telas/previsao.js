@@ -3,6 +3,7 @@ import { previsaoDoMes, nomeDaFonte, corDaFonte } from '../financas/index.js';
 import { emReais, formatarData, escaparHtml } from '../utilidades.js';
 import { barraDoTopo, linhaDeValor, vazio, icone, etiquetaDeSituacao } from '../interface/index.js';
 import { linhaDaCobranca } from './despesas.js';
+import { linhaDoDiaDeTrabalho } from './diaristas.js';
 
 /** Linha de um valor a receber: diárias abrem o evento; ganhos levam à tela de ganhos */
 function linhaAReceber(item) {
@@ -24,12 +25,13 @@ export function renderizar() {
     ${linhaDeValor('Saldo atual (disponível)', emReais(previsao.saldo))}
     ${linhaDeValor('<span class="pos">+ Previsto para receber</span>', emReais(previsao.previsto))}
     ${linhaDeValor('<span class="neg">− Despesas futuras</span>', emReais(previsao.despesasDoSaldo))}
+    ${previsao.totalDiariasAPagar ? linhaDeValor('<span class="neg">− Diárias a pagar (diaristas)</span>', emReais(previsao.totalDiariasAPagar)) : ''}
     ${linhaDeValor('<span class="warn">− Separação prevista (reservas)</span>', emReais(previsao.separacao))}
     <div class="kv total big-total"><span class="k">Saldo estimado no fim do mês</span><span class="num ${previsao.estimado < 0 ? 'neg' : ''}">${emReais(previsao.estimado)}</span></div>
   </div>
   <div class="card mt">
     <div class="between"><span class="muted">Se nada mais for recebido</span><b class="num ${previsao.semReceber < 0 ? 'neg' : ''}">${emReais(previsao.semReceber)}</b></div>
-    <div class="dim small mt-xs">Saldo atual menos as despesas do mês. ${previsao.semReceber < 0 ? 'Atenção: o saldo atual não cobre as contas.' : ''}</div>
+    <div class="dim small mt-xs">Saldo atual menos as despesas do mês${previsao.totalDiariasAPagar ? ' e as diárias a pagar' : ''}. ${previsao.semReceber < 0 ? 'Atenção: o saldo atual não cobre as contas.' : ''}</div>
   </div>
 
   <h2>Previsto para receber <span class="num warn">${emReais(previsao.previsto)}</span></h2>
@@ -43,5 +45,7 @@ export function renderizar() {
 
   <h2>Contas até o fim do mês <span class="num neg">${emReais(previsao.despesasDoSaldo + previsao.despesasDeOutrasContas)}</span></h2>
   <div class="list">${previsao.cobrancas.length ? previsao.cobrancas.map(linhaDaCobranca).join('') : vazio('Nenhuma despesa pendente até o fim do mês.')}</div>
+  ${previsao.diariasAPagar.length ? `<h2>Diárias a pagar até o fim do mês <span class="num neg">${emReais(previsao.totalDiariasAPagar)}</span></h2>
+  <div class="list">${previsao.diariasAPagar.map(dia => linhaDoDiaDeTrabalho(dia)).join('')}</div>` : ''}
   ${previsao.despesasDeOutrasContas ? `<p class="dim small mt-xs">${icone('info', 14)} ${emReais(previsao.despesasDeOutrasContas)} serão pagos com valores separados/reserva e não reduzem o saldo disponível.</p>` : ''}`;
 }

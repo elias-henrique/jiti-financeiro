@@ -6,13 +6,15 @@
 //   ext        → fora do app (entradas externas e gastos diretos)
 //
 // Os saldos são sempre CALCULADOS a partir de: ganhos recebidos (com a distribuição gravada),
-// cobranças pagas e movimentações manuais. Valores previstos ou pendentes nunca entram.
+// cobranças pagas, diárias pagas a quem trabalha para o usuário e movimentações manuais.
+// Valores previstos ou pendentes nunca entram.
 import { listar, obter, configuracoes, memorizar } from '../dados/estado.js';
-import { DATA_MAXIMA, dentroDoPeriodo, somar } from '../utilidades.js';
+import { DATA_MAXIMA, dentroDoPeriodo, somar, formatarData } from '../utilidades.js';
 import { COR } from '../cores.js';
 import { categoriasDeDistribuicao, contaDaParte, corDaCategoria } from './distribuicao.js';
 import { nomeDaFonte, corDaFonte } from './fontes.js';
 import { nomeDaCategoriaDeDespesa } from './categorias.js';
+import { nomeDaPessoa } from './diaristas.js';
 
 export const ROTULOS_DE_MOVIMENTACAO = {
   'res-dep': 'Depósito na reserva', 'res-ret': 'Retirada da reserva',
@@ -56,6 +58,10 @@ function calcularSaldos(ate) {
   for (const cobranca of listar('bills')) {
     if (cobranca.status === 'paga' && cobranca.pagoEm <= ate) lancar(cobranca.conta || 'livre', -cobranca.pagoValor);
   }
+  // Diárias pagas a quem trabalha para o usuário: saem do saldo disponível
+  for (const dia of listar('workdays')) {
+    if (dia.status === 'pago' && dia.pagoEm <= ate) lancar('livre', -dia.valor);
+  }
   for (const movimentacao of listar('moves')) {
     if (movimentacao.data > ate) continue;
     if (movimentacao.de !== 'ext') lancar(movimentacao.de, -movimentacao.valor, movimentacao.investId);
@@ -94,6 +100,15 @@ export function fluxos(p) {
     if (dentroDoPeriodo(cobranca.venc, p)) {
       fluxo.despesas += paga ? cobranca.pagoValor : cobranca.valor;
       if (!paga) fluxo.aPagar += cobranca.valor;
+    }
+  }
+  // Diárias de quem trabalha para o usuário: despesa do dia trabalhado; "paga" no dia do pagamento
+  for (const dia of listar('workdays')) {
+    const pago = dia.status === 'pago';
+    if (pago && dentroDoPeriodo(dia.pagoEm, p)) fluxo.pagas += dia.valor;
+    if (dentroDoPeriodo(dia.data, p)) {
+      fluxo.despesas += dia.valor;
+      if (!pago) fluxo.aPagar += dia.valor;
     }
   }
   return fluxo;
@@ -136,6 +151,10 @@ export function extrato(p) {
     const categoria = nomeDaCategoriaDeDespesa(cobranca.categoriaId);
     const pagaComOutraConta = (cobranca.conta || 'livre') !== 'livre';
     itens.push({ data: cobranca.pagoEm, tipo: 'saida', valor: -cobranca.pagoValor, titulo: cobranca.nome, detalhe: categoria + (pagaComOutraConta ? ' · ' + nomeDaConta(cobranca.conta) : ''), filtro: 'categoria:' + (cobranca.categoriaId || ''), rotuloDoFiltro: categoria, cor: COR.vermelho, cobrancaId: cobranca.id });
+  }
+  for (const dia of listar('workdays')) {
+    if (dia.status !== 'pago' || !dentroDoPeriodo(dia.pagoEm, p)) continue;
+    itens.push({ data: dia.pagoEm, tipo: 'saida', valor: -dia.valor, titulo: 'Diária de ' + nomeDaPessoa(dia.workerId), detalhe: `${dia.funcao || 'Diarista'} · trabalhou em ${formatarData(dia.data)}`, filtro: 'diaristas', rotuloDoFiltro: 'Diaristas', cor: COR.violeta, diaDeTrabalhoId: dia.id });
   }
   for (const movimentacao of listar('moves')) {
     if (!dentroDoPeriodo(movimentacao.data, p)) continue;

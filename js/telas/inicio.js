@@ -1,12 +1,13 @@
-// Tela inicial: saldo, primeiros passos, sua agenda (próxima diária em destaque), avisos, resumo do período,
-// pagamentos a receber, próximas contas e gráficos.
+// Tela inicial: saldo, primeiros passos, sua agenda (próxima diária em destaque), quem trabalha para você hoje,
+// avisos, resumo do período, pagamentos a receber, próximas contas e gráficos.
 import { listar, configuracoes } from '../dados/estado.js';
-import { saldos, fluxos, aReceber, avisos, previsaoDoMes, situacaoDaReserva, situacaoDosInvestimentos, listarFontes, listarCategoriasDeDespesa, atividadesPorDiaria, categoriasDeDistribuicao, proximasDiarias, diariasParaConfirmar } from '../financas/index.js';
+import { saldos, fluxos, aReceber, avisos, previsaoDoMes, situacaoDaReserva, situacaoDosInvestimentos, listarFontes, listarCategoriasDeDespesa, atividadesPorDiaria, categoriasDeDistribuicao, proximasDiarias, diariasParaConfirmar, diasNaData } from '../financas/index.js';
 import { emReais, quantidade, hoje, periodo, periodosDoGrafico, dataPorExtenso, escaparHtml, somar } from '../utilidades.js';
-import { registrarAcoes, atualizarTela, seletorDePeriodo, acoesDoPeriodo, vazio, barraDeProgresso, icone, botaoAdicionar, graficoDeBarras, graficoDeLinha, barraEmpilhada } from '../interface/index.js';
+import { registrarAcoes, atualizarTela, seletorDePeriodo, acoesDoPeriodo, vazio, barraDeProgresso, icone, botaoAdicionar, graficoDeBarras, graficoDeLinha, barraEmpilhada, abaVisivel } from '../interface/index.js';
 import { COR } from '../cores.js';
 import { linhaDoEvento, cartaoDaProximaDiaria, confirmacoesDeDiarias } from './agenda.js';
 import { linhaDaCobranca } from './despesas.js';
+import { linhaDoDiaDeTrabalho } from './diaristas.js';
 import { linhaAReceber } from './ganhos.js';
 
 const AVISOS_VISIVEIS = 4;
@@ -76,7 +77,8 @@ export function renderizar() {
   const listaDeAvisos = avisos();
   const avisosVisiveis = mostrarTodosOsAvisos ? listaDeAvisos : listaDeAvisos.slice(0, AVISOS_VISIVEIS);
   const proximasCobrancas = listar('bills').filter(cobranca => cobranca.status === 'pendente' && cobranca.venc >= dataHoje).sort(porVencimento).slice(0, ITENS_NAS_LISTAS);
-  const usaAgenda = atividadesPorDiaria().length > 0 || listar('events').length > 0;
+  const usaAgenda = abaVisivel('agenda') && (atividadesPorDiaria().length > 0 || listar('events').length > 0);
+  const trabalhamHoje = abaVisivel('diaristas') ? diasNaData(dataHoje) : [];
 
   const periodosGrafico = periodosDoGrafico(filtros.periodo, filtros.referencia);
   const saldosNoFimDeCada = periodosGrafico.map(pg => saldos(pg.fim));
@@ -98,6 +100,8 @@ export function renderizar() {
   ${primeirosPassos()}
 
   ${usaAgenda ? blocoDaAgenda(new Date()) : ''}
+  ${trabalhamHoje.length ? `<h2>Trabalham para você hoje <a href="#/diaristas">Ver tudo</a></h2>
+  <div class="list">${trabalhamHoje.map(dia => linhaDoDiaDeTrabalho(dia, { comData: false })).join('')}</div>` : ''}
 
   ${listaDeAvisos.length ? `<h2>Atenção</h2><div class="alerts">${avisosVisiveis.map(htmlDoAviso).join('')}${listaDeAvisos.length > AVISOS_VISIVEIS && !mostrarTodosOsAvisos ? `<button class="alert more" data-acao="inicio-mais-avisos">Ver mais ${quantidade(listaDeAvisos.length - AVISOS_VISIVEIS, 'aviso', 'avisos')}</button>` : ''}</div>` : ''}
 
@@ -112,7 +116,7 @@ export function renderizar() {
 
   <a class="card mt forecast-card" href="#/previsao">
     <div class="between"><div><div class="label">Previsão para o fim do mês</div><div class="mid num ${previsao.estimado < 0 ? 'neg' : ''}">${emReais(previsao.estimado)}</div></div>${icone('direita')}</div>
-    <div class="mini-linhas"><span><i class="dot" style="background:${COR.ambar}"></i>A receber <b class="num">${emReais(previsao.previsto)}</b></span><span><i class="dot" style="background:${COR.vermelho}"></i>Contas <b class="num">${emReais(previsao.despesasDoSaldo)}</b></span>${previsao.separacao ? `<span><i class="dot" style="background:${COR.azul}"></i>Separar <b class="num">${emReais(previsao.separacao)}</b></span>` : ''}</div></a>
+    <div class="mini-linhas"><span><i class="dot" style="background:${COR.ambar}"></i>A receber <b class="num">${emReais(previsao.previsto)}</b></span><span><i class="dot" style="background:${COR.vermelho}"></i>Contas <b class="num">${emReais(previsao.despesasDoSaldo)}</b></span>${previsao.totalDiariasAPagar ? `<span><i class="dot" style="background:${COR.violeta}"></i>Diaristas <b class="num">${emReais(previsao.totalDiariasAPagar)}</b></span>` : ''}${previsao.separacao ? `<span><i class="dot" style="background:${COR.azul}"></i>Separar <b class="num">${emReais(previsao.separacao)}</b></span>` : ''}</div></a>
 
   <h2>A receber <a href="#/ganhos">Ver todos</a></h2>
   <div class="list">${pendentes.length ? pendentes.slice(0, ITENS_NAS_LISTAS).map(linhaAReceber).join('') : vazio('Nenhum pagamento a receber.')}</div>

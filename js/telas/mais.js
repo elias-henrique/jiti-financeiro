@@ -1,10 +1,12 @@
 // Menu "Mais": acesso às áreas de planejamento, histórico e ajustes.
 import { saldos, previsaoDoMes, situacaoDaReserva, percentualAtivo } from '../financas/index.js';
 import { emReais, emPercentual } from '../utilidades.js';
-import { itemDeMenu as itemDoMenu } from '../interface/index.js';
+import { itemDeMenu as itemDoMenu, ABAS, abaVisivel } from '../interface/index.js';
 
 export function renderizar() {
   const saldo = saldos(), previsao = previsaoDoMes(), reserva = situacaoDaReserva(saldo);
+  // Abas escondidas da barra de baixo continuam acessíveis por aqui
+  const escondidas = ABAS.filter(aba => aba.tela !== 'mais' && !abaVisivel(aba.tela));
   return `<div class="top"><h1 class="grow">Planejamento</h1></div>
   <div class="list">
     ${itemDoMenu('#/previsao', 'previsao', 'Previsão do mês', 'Quanto deve sobrar no fim do mês', emReais(previsao.estimado))}
@@ -17,8 +19,10 @@ export function renderizar() {
     ${itemDoMenu('#/extrato', 'lista', 'Extrato', 'Todas as entradas, saídas e transferências')}
     ${itemDoMenu('#/registro', 'relogio', 'Registro de alterações', 'O que foi criado, editado ou excluído')}
   </div>
+  ${escondidas.length ? `<h2>Abas escondidas</h2>
+  <div class="list">${escondidas.map(aba => itemDoMenu('#/' + aba.tela, aba.icone, aba.tela === 'diaristas' ? 'Gerenciar Diárias' : aba.rotulo, aba.descricao)).join('')}</div>` : ''}
   <h2>Personalizar</h2>
   <div class="list">
-    ${itemDoMenu('#/configuracoes', 'engrenagem', 'Minhas configurações', 'Fontes de renda, categorias de despesas, saldo inicial e backup')}
+    ${itemDoMenu('#/configuracoes', 'engrenagem', 'Minhas configurações', 'Abas do aplicativo, fontes de renda, categorias, saldo inicial e backup')}
   </div>`;
 }

@@ -6,8 +6,9 @@ import {
   listarFontes, fontesParaEscolher, nomeDaFonte, usosDaFonte,
   listarCategoriasDeDespesa, categoriasParaEscolher, nomeDaCategoriaDeDespesa, usosDaCategoria,
   quandoAcontece, duracao, lembretesDasDiarias, diariasParaConfirmar, contagemDaAgenda, configDosLembretes, proximasDiarias,
+  listarPessoas, pessoaPeloNome, grupoDaData, resumoDosDiaristas, diasAPagarDaPessoa, jaMarcado, extrato,
 } from '../js/financas/index.js';
-import { lerDinheiro, somarMeses, hoje, somarDias, somar, moverNaOrdem } from '../js/utilidades.js';
+import { lerDinheiro, somarMeses, hoje, somarDias, somar, moverNaOrdem, periodo, fimDoMes } from '../js/utilidades.js';
 
 const linhas = [];
 let falhas = 0;
@@ -258,6 +259,35 @@ async function rodar() {
   confere('próximas diárias: sem canceladas e sem as que passaram', proximasDiarias(agora).map(evento => evento.id), ['e1', 'e2', 'e5', 'e3', 'e6']);
   confere('diárias que passaram e falta confirmar', diariasParaConfirmar(agora).map(evento => evento.id), ['e7']);
   confere('contagem para a aba Agenda', contagemDaAgenda(agora), { hoje: 1, amanha: 2 });
+
+  // ---- Gerenciar Diárias: quem trabalha para o usuário (datas relativas a hoje) ----
+  const ontem = somarDias(dataHoje, -1), anteontem = somarDias(dataHoje, -2), amanha = somarDias(dataHoje, 1), daquiDez = somarDias(dataHoje, 10);
+  const trabalho = (id, workerId, data, valor, pagoEm) => ({ id, workerId, data, funcao: workerId === 'w1' ? 'Pedreiro' : 'Diarista', valor, status: pagoEm ? 'pago' : 'aPagar', ...(pagoEm ? { pagoEm } : {}) });
+  const diasDoTeste = [trabalho('t1', 'w1', anteontem, 15000, ontem), trabalho('t2', 'w1', ontem, 15000), trabalho('t3', 'w1', dataHoje, 15000),
+    trabalho('t4', 'w2', dataHoje, 12000), trabalho('t5', 'w2', amanha, 12000), trabalho('t6', 'w1', daquiDez, 15000)];
+  await substituirTodosOsDados({
+    settings: [{ id: 'main', saldoInicial: 100000, metaReserva: 0, metaInvestMensal: 0 }],
+    workers: [{ id: 'w1', nome: 'João', funcao: 'Pedreiro', diaria: 15000 }, { id: 'w2', nome: 'Maria', funcao: 'Diarista', diaria: 12000 }, { id: 'w3', nome: 'Zé', funcao: 'Ajudante', diaria: 8000, excluido: true }],
+    workdays: diasDoTeste,
+  });
+  confere('diaristas: pessoas sem as excluídas, em ordem alfabética', listarPessoas().map(pessoa => pessoa.nome), ['João', 'Maria']);
+  confere('diaristas: acha a pessoa pelo nome (sem diferenciar maiúsculas)', pessoaPeloNome('  joão ')?.id, 'w1');
+  confere('diaristas: grupos das datas', [ontem, dataHoje, amanha, somarDias(dataHoje, 7), daquiDez].map(data => grupoDaData(data)), ['passou', 'hoje', 'amanha', 'semana', 'depois']);
+  const resumoDiaristas = resumoDosDiaristas();
+  confere('diaristas: hoje, falta pagar e próximos', [resumoDiaristas.deHoje.map(dia => dia.id), resumoDiaristas.atrasados.map(dia => dia.id), resumoDiaristas.proximos.map(dia => dia.id)], [['t3', 't4'], ['t2'], ['t5', 't6']]);
+  confere('diaristas: falta pagar = dias já trabalhados sem pagamento (até hoje)', [resumoDiaristas.faltaPagar, resumoDiaristas.diasFaltaPagar, resumoDiaristas.aPagarDepois], [42000, 3, 27000]);
+  confere('diaristas: dias a pagar de uma pessoa', diasAPagarDaPessoa('w1').map(dia => dia.id), ['t2', 't3']);
+  confere('diaristas: não marca a mesma pessoa duas vezes no dia', [jaMarcado('w1', ontem), jaMarcado('w1', amanha), jaMarcado('w1', ontem, 't2')], [true, false, false]);
+  confere('diária paga sai do saldo disponível (só a paga)', saldos().livre, 100000 - 15000);
+  const mesDeHoje = periodo('mes', dataHoje), noMes = data => data >= mesDeHoje.inicio && data <= mesDeHoje.fim;
+  const fluxoDoMes = fluxos(mesDeHoje);
+  confere('diárias entram nas despesas do mês (pelo dia trabalhado) e nas pagas (pelo pagamento)', [fluxoDoMes.despesas, fluxoDoMes.pagas, fluxoDoMes.aPagar],
+    [somar(diasDoTeste.filter(dia => noMes(dia.data)), dia => dia.valor), noMes(ontem) ? 15000 : 0, somar(diasDoTeste.filter(dia => noMes(dia.data) && dia.status !== 'pago'), dia => dia.valor)]);
+  const saidaNoExtrato = extrato(periodo('mes', ontem)).find(item => item.diaDeTrabalhoId === 't1');
+  confere('diária paga aparece no extrato como saída', saidaNoExtrato && [saidaNoExtrato.tipo, saidaNoExtrato.valor, saidaNoExtrato.titulo], ['saida', -15000, 'Diária de João']);
+  confere('aviso de diária a pagar: só quem já trabalhou antes de hoje', avisos().filter(aviso => aviso.titulo === 'Diária a pagar').map(aviso => [aviso.texto, aviso.valor]), [['João', 15000]]);
+  const previsaoComDiaristas = previsaoDoMes(), aPagarNoMes = somar(diasDoTeste.filter(dia => dia.status !== 'pago' && dia.data <= fimDoMes(dataHoje)), dia => dia.valor);
+  confere('previsão do mês desconta as diárias a pagar', [previsaoComDiaristas.totalDiariasAPagar, previsaoComDiaristas.estimado], [aPagarNoMes, 85000 - aPagarNoMes]);
 
   linhas.push('', falhas ? `${falhas} FALHA(S)` : 'TODOS OS TESTES PASSARAM');
   document.getElementById('out').innerHTML = linhas.map(linha => `<span class="${linha.startsWith('FAIL') ? 'fail' : 'ok'}">${linha}</span>`).join('\n');

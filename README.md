@@ -1,13 +1,28 @@
 # Jiti Financeiro
 
-Aplicativo pessoal de finanças para qualquer tipo de trabalhador: quem recebe por diária, salário, entregas, vendas, serviços ou qualquer outra renda. Controla os ganhos (recebidos e a receber), a agenda de diárias, as despesas, a reserva de emergência e os investimentos.
+Aplicativo pessoal de finanças para qualquer tipo de trabalhador: quem recebe por diária, salário, entregas, vendas, serviços ou qualquer outra renda. Controla os ganhos (recebidos e a receber), a agenda de diárias, as despesas, a reserva de emergência e os investimentos. Também controla quem trabalha por dia **para** o usuário (pedreiro, ajudante, pintor, diarista…): os dias de cada um e quanto falta pagar.
 
+- **Feito para ser simples:** botões grandes, palavras do dia a dia e nada de menus complicados, para quem não tem costume com aplicativos.
 - **Nada vem cadastrado.** Não há profissão, fonte de renda nem categoria de despesa pré-definida: cada pessoa cadastra as suas em **Mais → Minhas configurações**. Na primeira abertura, a tela inicial mostra os primeiros passos.
 
 - Funciona **offline**, sem login, sem nuvem e sem APIs.
 - Os dados ficam **só no aparelho** (banco local IndexedDB).
 - Não usa nenhuma biblioteca externa: é HTML, CSS e JavaScript puro, por isso é leve e abre rápido.
 - É instalável na tela inicial do celular (PWA) e abre em tela cheia, como um app.
+
+## Gerenciar Diárias (quem trabalha para você)
+
+A aba **Diaristas** abre a tela **Gerenciar Diárias**:
+
+- **Marcar diária:** escreva o nome da pessoa ou toque nela se já trabalhou antes. Toque no que ela faz (Pedreiro, Ajudante, Pintor, Eletricista, Encanador, Diarista, Empregada doméstica) ou escreva outra função. Informe quanto ela ganha por dia e toque nos dias do calendário; dá para escolher vários dias de uma vez. O total aparece embaixo antes de salvar. Os dias em que a pessoa já está marcada aparecem com um ponto e não são marcados de novo.
+- **A tela mostra** quem trabalha hoje (com o botão **Paguei**), quem já trabalhou e falta pagar, os próximos dias (Amanhã, Próximos 7 dias, Mais adiante), as pessoas e os últimos pagamentos.
+- **Tocar num dia** abre o dia, com as opções Paguei, Mudar (função, valor, data) e Apagar dia. **Tocar numa pessoa** mostra todos os dias dela e o botão **Paguei tudo**.
+- **Na agenda:** os dias aparecem sozinhos com quem trabalha, a função e o valor a pagar. No calendário, a cor violeta marca os dias com diaristas. O **+ Diária** da agenda pergunta se é um trabalho seu ou alguém que vai trabalhar para você.
+- **No início:** o bloco "Trabalham para você hoje" e o aviso **Diária a pagar** para quem já trabalhou e ainda não recebeu.
+
+## Escolher as abas
+
+Em **Minhas configurações → Abas do aplicativo**, cada aba tem um botão para mostrar ou esconder: Agenda, Ganhos, Despesas, Gerenciar Diárias (aba Diaristas) e Mais. O Início sempre aparece. Esconder uma aba não apaga nada: ela continua em **Mais → Abas escondidas**.
 
 ## Como usar no celular
 
@@ -60,8 +75,8 @@ Faça backups com frequência: se você limpar os dados do navegador ou trocar d
 ```
 index.html, manifest.webmanifest, sw.js   app, instalação e cache offline
 icons/                 logo e ícones da abelha: 192 e 512 px, maskable (fundo cheio, para o
-                       celular recortar) e jiti-financeiro-favicon.svg, a cara da abelha
-                       simplificada para a aba do navegador (legível em 16 px)
+                       celular recortar) e jiti-financeiro-favicon.png, o ícone da aba do
+                       navegador
 css/app.css            tema escuro (preto e branco)
 js/app.js              inicialização e navegação entre as telas (#/tela/parâmetro)
 js/utilidades.js       dinheiro, datas, períodos e textos
@@ -80,12 +95,14 @@ js/financas/           regras e cálculos, sem nada de tela
   eventos.js           diárias da agenda e seus pagamentos
   agenda.js            quando cada diária acontece (hoje, em breve, amanhã…) e a lista de lembretes
   despesas.js          recorrência e geração das cobranças
+  diaristas.js         quem trabalha para o usuário: pessoas, dias, o que falta pagar
   previsao.js          valores a receber, avisos e previsão do mês
   metas.js             reserva de emergência e investimentos
   index.js             reúne tudo acima num só import
 
 js/interface/          peças reutilizadas pelas telas
   icones.js            ícones em SVG
+  abas.js              abas da barra de baixo e quais estão escondidas
   acoes.js             cliques e mudanças (data-acao, data-ao-mudar)
   folhas.js            folhas que sobem de baixo, confirmação e aviso
   componentes.js       campos, cartões, seletor de período
@@ -93,8 +110,8 @@ js/interface/          peças reutilizadas pelas telas
   index.js             reúne tudo acima num só import
 
 js/telas/              uma tela por arquivo (início, agenda, evento, ganhos, despesas,
-                       reserva, investimentos, distribuição, extrato, fontes, categorias,
-                       configurações…)
+                       diaristas, reserva, investimentos, distribuição, extrato, fontes,
+                       categorias, configurações…)
 tests/                 testes automatizados (abrir em um navegador com perfil limpo):
   test.html            regras financeiras
   ui-test.html         interface: clica, preenche e confere o resultado no banco
@@ -113,7 +130,7 @@ O banco não usa índices do IndexedDB: tudo é carregado para a memória ao abr
 
 | Tabela | Conteúdo |
 |---|---|
-| `settings` | saldo inicial, metas, data do último backup, ajustes dos lembretes (`lembretes`) |
+| `settings` | saldo inicial, metas, data do último backup, ajustes dos lembretes (`lembretes`), abas escondidas (`abasOcultas`) |
 | `sources` | fontes de renda cadastradas pelo usuário: nome, cor, ordem; as **por diária** têm diária padrão e aparecem na agenda |
 | `categories` | categorias de despesa cadastradas pelo usuário: nome, cor, ordem (banco versão 2) |
 | `events` | diárias da agenda: fonte (`sourceId`), data, horário, local, diária, extras, status, previsão de pagamento (`previsto`) |
@@ -123,11 +140,14 @@ O banco não usa índices do IndexedDB: tudo é carregado para a memória ao abr
 | `bills` | vencimentos gerados a partir das despesas (pendente ou paga), com o `categoriaId` da despesa |
 | `moves` | depósitos, retiradas, aportes, resgates e rendimentos |
 | `investments` | investimentos cadastrados |
+| `workers` | pessoas que trabalham por dia para o usuário: nome, função, diária (banco versão 3) |
+| `workdays` | dias de trabalho dessas pessoas: `workerId`, data, função, valor, `status` (`aPagar` ou `pago`), `pagoEm` (banco versão 3) |
 | `audit` | registro de alterações |
 
 ### Regras principais
 
-- **Saldo disponível** = saldo inicial + recebimentos efetivados − valores separados − despesas pagas ± movimentações. Valores previstos e pendentes nunca entram.
+- **Saldo disponível** = saldo inicial + recebimentos efetivados − valores separados − despesas pagas − diárias pagas a diaristas ± movimentações. Valores previstos e pendentes nunca entram.
+- **Diárias de quem trabalha para o usuário**: só saem do saldo quando o usuário toca em **Paguei** (data do pagamento em `pagoEm`). Entram nas despesas do período pelo dia trabalhado, no extrato como saída, na previsão do mês (as não pagas até o fim do mês) e no aviso **Diária a pagar** (dias até ontem, um aviso por pessoa). Apagar uma pessoa apaga os dias não pagos; se ela tiver dias pagos, fica marcada como excluída (`excluido: true`) e o histórico continua.
 - **A receber e atrasado**: dinheiro ainda não recebido fica como **a receber**, nunca atrasado por conta própria. Só fica **atrasado** quando o usuário informou uma previsão de pagamento e essa data já passou. Ao confirmar o recebimento ("Recebi"), passa a **recebido**.
 - **Fontes de renda e categorias de despesa**: criadas, editadas, excluídas e ordenadas pelo próprio usuário. Nomes repetidos não são aceitos. Excluir uma fonte ou categoria que já tem lançamentos não apaga nada: ela some das opções (`excluido: true`), mas os lançamentos antigos continuam mostrando o nome. Sem lançamentos, ela é apagada de verdade.
 - **Fontes por diária**: cada uma tem diária padrão própria. Uma nova diária na agenda já vem com o valor padrão da fonte escolhida.

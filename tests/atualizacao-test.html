@@ -75,8 +75,9 @@ async function rodar() {
   confere('valores e separações dos ganhos mantidos', [obter('incomes', 'g1').valor, obter('incomes', 'g1').dist.map(parte => parte.valor), obter('incomes', 'g2').status], [17000, [1700, 1700], 'pendente']);
 
   // 4. Convertido para o formato novo
-  const versao = await new Promise(resolve => { const r = indexedDB.open('jiti-financeiro'); r.onsuccess = () => { resolve([r.result.version, r.result.objectStoreNames.contains('categories')]); r.result.close(); }; });
-  confere('banco atualizado para a versão 2 com a tabela categories', versao, [2, true]);
+  const versao = await new Promise(resolve => { const r = indexedDB.open('jiti-financeiro'); r.onsuccess = () => { resolve([r.result.version, ['categories', 'workers', 'workdays'].every(tabela => r.result.objectStoreNames.contains(tabela))]); r.result.close(); }; });
+  confere('banco atualizado para a versão 3 com as tabelas categories, workers e workdays', versao, [3, true]);
+  confere('quem vem da versão 1 começa sem diaristas', [listar('workers').length, listar('workdays').length], [0, 0]);
   confere('categorias criadas a partir do texto antigo (Família = família)', financas.listarCategoriasDeDespesa().map(categoria => categoria.nome).sort(), ['Família', 'Saúde']);
   const nomeDaCategoria = (tabela, id) => financas.nomeDaCategoriaDeDespesa(obter(tabela, id).categoriaId);
   confere('despesas e cobranças apontam para as categorias', [nomeDaCategoria('expenses', 'academia'), nomeDaCategoria('expenses', 'mae'), nomeDaCategoria('bills', 'academia_2026-01-31'), nomeDaCategoria('bills', 'mae_2026-01-05')], ['Saúde', 'Família', 'Saúde', 'Família']);

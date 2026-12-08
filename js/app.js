@@ -1,7 +1,7 @@
 // Inicialização e navegação do aplicativo. As telas são escolhidas pelo endereço: #/tela/parâmetro.
 import { carregar, aoMudar, salvar } from './dados/estado.js';
 import { cobrancasAGerar, contagemDaAgenda } from './financas/index.js';
-import { definirRenderizador, fecharTodasAsFolhas, icone } from './interface/index.js';
+import { definirRenderizador, fecharTodasAsFolhas, icone, abasVisiveis } from './interface/index.js';
 import { escaparHtml } from './utilidades.js';
 import { sincronizarLembretes } from './celular.js';
 import * as inicio from './telas/inicio.js';
@@ -9,6 +9,7 @@ import * as agenda from './telas/agenda.js';
 import * as evento from './telas/evento.js';
 import * as ganhos from './telas/ganhos.js';
 import * as despesas from './telas/despesas.js';
+import * as diaristas from './telas/diaristas.js';
 import * as mais from './telas/mais.js';
 import * as previsao from './telas/previsao.js';
 import * as reserva from './telas/reserva.js';
@@ -23,18 +24,23 @@ import * as registro from './telas/registro.js';
 import './telas/movimentacoes.js';
 
 /** Telas por nome no endereço (#/nome) */
-const TELAS = { inicio, agenda, evento, ganhos, despesas, mais, previsao, reserva, investimentos, distribuicao, extrato, fontes, categorias, configuracoes, registro };
+const TELAS = { inicio, agenda, evento, ganhos, despesas, diaristas, mais, previsao, reserva, investimentos, distribuicao, extrato, fontes, categorias, configuracoes, registro };
 /** Aba da barra inferior que fica marcada em telas que não são abas */
 const ABA_DA_TELA = { evento: 'agenda', previsao: 'mais', reserva: 'mais', investimentos: 'mais', distribuicao: 'mais', extrato: 'mais', fontes: 'mais', categorias: 'mais', configuracoes: 'mais', registro: 'mais' };
-/** Abas da barra inferior: [tela, ícone, rótulo] */
-const ABAS = [['inicio', 'inicio', 'Início'], ['agenda', 'calendario', 'Agenda'], ['ganhos', 'entrada', 'Ganhos'], ['despesas', 'saida', 'Despesas'], ['mais', 'mais', 'Mais']];
 /** Telas que mostram "daqui a 2 h", "hoje"…: são redesenhadas a cada minuto para não ficarem desatualizadas */
 const TELAS_COM_HORARIO = ['inicio', 'agenda', 'evento'];
 const UM_MINUTO = 60000;
 
 const areaDaTela = document.getElementById('view');
 const barraDeAbas = document.getElementById('tabbar');
-barraDeAbas.innerHTML = ABAS.map(([tela, nomeDoIcone, rotulo]) => `<a href="#/${tela}" data-aba="${tela}">${icone(nomeDoIcone, 22)}<span>${rotulo}</span></a>`).join('');
+
+/** Desenha a barra de abas com as abas que o usuário escolheu mostrar (só refaz quando a escolha muda) */
+function desenharAbas() {
+  const abas = abasVisiveis(), chave = abas.map(aba => aba.tela).join();
+  if (barraDeAbas.dataset.abas === chave) return;
+  barraDeAbas.dataset.abas = chave;
+  barraDeAbas.innerHTML = abas.map(aba => `<a href="#/${aba.tela}" data-aba="${aba.tela}">${icone(aba.icone, 24)}<span>${aba.rotulo}</span></a>`).join('');
+}
 
 const cartaoDeErro = (titulo, erro) => `<div class="card"><b>${titulo}</b><p class="muted small">${escaparHtml(String(erro?.message || erro))}</p></div>`;
 
@@ -58,6 +64,7 @@ function desenharTela() {
   }
   areaDaTela.dataset.route = endereco;
   window.scrollTo(0, mesmaTela ? rolagem : 0);
+  desenharAbas();
   const abaMarcada = ABA_DA_TELA[nome] || nome;
   barraDeAbas.querySelectorAll('a').forEach(aba => aba.classList.toggle('on', aba.dataset.aba === abaMarcada));
   marcarAbaDaAgenda();
@@ -67,6 +74,7 @@ function desenharTela() {
 function marcarAbaDaAgenda() {
   const { hoje, amanha } = contagemDaAgenda();
   const aba = barraDeAbas.querySelector('[data-aba="agenda"]');
+  if (!aba) return;
   aba.querySelector('.tab-badge')?.remove();
   if (hoje) aba.insertAdjacentHTML('beforeend', `<b class="tab-badge" aria-label="${hoje} hoje">${hoje}</b>`);
   else if (amanha) aba.insertAdjacentHTML('beforeend', '<b class="tab-badge leve" aria-label="diária amanhã"></b>');

@@ -1,15 +1,18 @@
-// Minhas configurações: tudo o que o usuário personaliza (fontes de renda, categorias de despesa, distribuição),
+// Minhas configurações: tudo o que o usuário personaliza (abas que aparecem, fontes de renda, categorias de despesa, distribuição),
 // os lembretes das diárias no celular, o saldo inicial, o backup e a restauração local, e a limpeza dos dados.
 import { configuracoes, salvarConfiguracoes, exportarDados, substituirTodosOsDados, contar, TABELAS } from '../dados/estado.js';
 import { listarFontes, listarCategoriasDeDespesa, percentualAtivo, configDosLembretes, OPCOES_DE_ANTECEDENCIA, HORA_DA_VESPERA, lembretesDasDiarias } from '../financas/index.js';
 import { lembretesDisponiveis, notificacoesLiberadas, abrirAjustesDeNotificacao, enviarLembreteDeTeste } from '../celular.js';
 import { emReais, emPercentual, hoje, lerDinheiro } from '../utilidades.js';
-import { registrarAcoes, registrarAcoesDeMudanca, avisar, confirmar, barraDoTopo, linhaDeValor, icone, campoDinheiro, campoSelecao, itemDeMenu } from '../interface/index.js';
+import { registrarAcoes, registrarAcoesDeMudanca, avisar, confirmar, barraDoTopo, linhaDeValor, icone, campoDinheiro, campoSelecao, itemDeMenu, interruptor, ABAS, abaVisivel, abasOcultas } from '../interface/index.js';
 
 /** Identifica os arquivos de backup deste app (campo "app" do JSON) */
 const IDENTIFICADOR_DO_APP = 'jiti-financeiro';
-/** 2: inclui a tabela categories. Backups da versão 1 continuam podendo ser restaurados (são convertidos ao carregar). */
-const VERSAO_DO_BACKUP = 2;
+/**
+ * 2: inclui a tabela categories. 3: inclui workers e workdays (Gerenciar Diárias).
+ * Backups de versões anteriores continuam podendo ser restaurados (são convertidos ao carregar).
+ */
+const VERSAO_DO_BACKUP = 3;
 
 let armazenamentoPersistente = null;
 navigator.storage?.persisted?.().then(persistente => { armazenamentoPersistente = persistente; });
@@ -33,7 +36,7 @@ registrarAcoes({
   'configuracoes-restaurar': () => document.querySelector('#configuracoes-arquivo').click(),
   'configuracoes-apagar-tudo': async () => {
     if (!(await confirmar('Apagar TODOS os dados do aplicativo? Faça um backup antes. Esta ação não pode ser desfeita.', { botao: 'Continuar', perigo: true }))) return;
-    if (!(await confirmar('Tem certeza? Todos os ganhos, diárias, despesas, fontes de renda, categorias e históricos serão apagados.', { botao: 'Apagar tudo', perigo: true }))) return;
+    if (!(await confirmar('Tem certeza? Todos os ganhos, diárias, despesas, diaristas, fontes de renda, categorias e históricos serão apagados.', { botao: 'Apagar tudo', perigo: true }))) return;
     await substituirTodosOsDados({});
     avisar('Dados apagados');
     location.hash = '#/inicio';
@@ -44,6 +47,13 @@ registrarAcoes({
 const mudarLembretes = (alteracao, mensagem) => salvarConfiguracoes({ lembretes: { ...configDosLembretes(), ...alteracao } }, mensagem);
 
 registrarAcoesDeMudanca({
+  'abas-mostrar': async elemento => {
+    const aba = ABAS.find(item => item.tela === elemento.dataset.id);
+    const ocultas = abasOcultas().filter(tela => tela !== aba.tela);
+    if (!elemento.checked) ocultas.push(aba.tela);
+    await salvarConfiguracoes({ abasOcultas: ocultas }, `Aba ${aba.rotulo} ${elemento.checked ? 'mostrada' : 'escondida'} na barra de baixo`);
+    avisar(elemento.checked ? `A aba ${aba.rotulo} voltou para a barra de baixo` : `Aba ${aba.rotulo} escondida. Ela continua em Mais.`);
+  },
   'lembretes-ativo': async elemento => {
     await mudarLembretes({ ativo: elemento.checked }, elemento.checked ? 'Lembretes das diárias ligados' : 'Lembretes das diárias desligados');
     avisar(elemento.checked ? 'Lembretes ligados' : 'Lembretes desligados');
@@ -68,7 +78,7 @@ registrarAcoesDeMudanca({
     for (const tabela of TABELAS) {
       if (dados[tabela] && (!Array.isArray(dados[tabela]) || dados[tabela].some(registro => !registro || typeof registro !== 'object' || !registro.id))) return avisar('Backup corrompido: ' + tabela);
     }
-    const resumo = `${(dados.incomes || []).length} ganhos, ${(dados.events || []).length} diárias, ${(dados.expenses || []).length} despesas`;
+    const resumo = `${(dados.incomes || []).length} ganhos, ${(dados.events || []).length} diárias, ${(dados.expenses || []).length} despesas${(dados.workdays || []).length ? `, ${(dados.workdays || []).length} dias de diaristas` : ''}`;
     if (!(await confirmar(`Restaurar o backup de ${new Date(backup.exportedAt).toLocaleString('pt-BR')} (${resumo})? Os dados atuais serão substituídos.`, { botao: 'Restaurar', perigo: true }))) return;
     const restaurados = Object.fromEntries(TABELAS.map(tabela => [tabela, dados[tabela] || []]));
     restaurados.audit.push({ id: 'imp' + Date.now().toString(36), ts: new Date().toISOString(), msg: `Backup restaurado (${resumo})` });
@@ -77,6 +87,13 @@ registrarAcoesDeMudanca({
     location.hash = '#/inicio';
   },
 });
+
+/** Abas do aplicativo: o usuário escolhe o que aparece na barra de baixo (o Início sempre aparece) */
+const secaoDeAbas = () => `<h2>Abas do aplicativo</h2>
+  <p class="muted small mb secao-texto">Escolha o que aparece na barra de baixo. Esconder uma aba não apaga nada.</p>
+  <div class="list">${ABAS.map(aba => `<div class="row-item static aba-opcao"><span class="menu-ico">${icone(aba.icone)}</span>
+    <span class="main"><span class="t">${aba.tela === 'diaristas' ? 'Gerenciar Diárias' : aba.rotulo}</span><span class="s">${aba.tela === 'diaristas' ? 'Quem trabalha para você por dia (aba Diaristas)' : aba.descricao}</span></span>
+    ${aba.fixa ? '<span class="dim small">Sempre aparece</span>' : interruptor('abas-mostrar', aba.tela, abaVisivel(aba.tela))}</div>`).join('')}</div>`;
 
 /** Lembretes das diárias: no app instalado, avisos no celular; no navegador, só a explicação */
 function secaoDeLembretes() {
@@ -138,6 +155,8 @@ export function renderizar() {
   return `${barraDoTopo('Minhas configurações', '#/mais')}
   <p class="muted mb">Deixe o app do seu jeito. Tudo o que você cadastra aqui é seu e fica só neste aparelho.</p>
 
+  ${secaoDeAbas()}
+
   <h2>Personalizar</h2>
   <div class="list">
     ${itemDeMenu('#/fontes', 'entrada', 'Minhas fontes de renda', `De onde vem o seu dinheiro · ${cadastradas(fontes, 'cadastrada', 'cadastradas')}`)}
@@ -154,7 +173,7 @@ export function renderizar() {
   <h2>Cópia de segurança (backup)</h2>
   <div class="card">
     ${linhaDeValor('Último backup', ajustes.lastBackup ? new Date(ajustes.lastBackup).toLocaleString('pt-BR') : '<span class="warn">nunca</span>')}
-    ${linhaDeValor('Registros', `${contar('incomes')} ganhos · ${contar('events')} diárias · ${contar('bills')} contas`)}
+    ${linhaDeValor('Registros', `${contar('incomes')} ganhos · ${contar('events')} diárias · ${contar('bills')} contas${contar('workdays') ? ` · ${contar('workdays')} dias de diaristas` : ''}`)}
     ${linhaDeValor('Dados protegidos no aparelho', window.JitiAndroid ? 'sim (app instalado)' : armazenamentoPersistente == null ? 'verificando' : armazenamentoPersistente ? 'sim' : 'não garantido')}
     <div class="row mt"><button class="btn primary" data-acao="configuracoes-exportar">${icone('banco', 16)} Exportar</button><button class="btn" data-acao="configuracoes-compartilhar">Compartilhar</button></div>
     <button class="btn block mt" data-acao="configuracoes-restaurar">Restaurar de um arquivo</button>

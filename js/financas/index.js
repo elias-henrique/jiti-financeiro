@@ -6,6 +6,7 @@ export * from './distribuicao.js';
 export * from './saldos.js';
 export * from './eventos.js';
 export * from './agenda.js';
+export * from './diaristas.js';
 export * from './despesas.js';
 export * from './previsao.js';
 export * from './metas.js';

@@ -83,8 +83,15 @@ async function rodar() {
   // 1. Diária sem fonte cadastrada: o app pede a fonte primeiro e depois segue para a diária
   await irPara('#/agenda');
   const botaoNovaDiaria = () => $('[data-acao="agenda-nova-diaria"]');
+  /** "+ Diária" pergunta o que marcar (trabalho meu ou alguém que trabalha para mim): escolhe "Um trabalho meu" */
+  const novaDiariaMinha = async () => {
+    botaoNovaDiaria().click();
+    const escolha = await folhaCom('O que você quer marcar?');
+    if (!escolha) throw new Error('a escolha "O que você quer marcar?" não abriu');
+    escolha.querySelector('[data-escolha="meu"]').click();
+  };
   confere('botão da agenda diz "Diária" (sem "Festa")', botaoNovaDiaria().textContent.includes('Diária') && !/festa/i.test($('#view').textContent), botaoNovaDiaria().textContent);
-  botaoNovaDiaria().click();
+  await novaDiariaMinha();
   let folha = await folhaCom('Nova fonte de renda');
   confere('sem fonte por diária: abre o cadastro da fonte', !!folha);
   confere('cadastro da fonte já vem marcado "por diária"', folha.querySelector('[name=porDiaria]').checked && !folha.querySelector('#fonte-diaria').hidden);
@@ -121,8 +128,8 @@ async function rodar() {
   folha.querySelector('.sheet-x').click();
   await folhasFechadas();
   await irPara('#/agenda');
-  botaoNovaDiaria().click();
-  folha = await folhaDoTopo();
+  await novaDiariaMinha();
+  folha = await folhaCom('Nova diária');
   confere('formulário pede a fonte de renda', !!folha.querySelector('select[name=sourceId]'));
   const idDaDiarista = [...folha.querySelectorAll('[name=sourceId] option')].find(opcao => opcao.textContent.startsWith('Diarista')).value;
   preencher(folha, 'sourceId', idDaDiarista);
@@ -145,8 +152,8 @@ async function rodar() {
   const ontem = new Date(); ontem.setDate(ontem.getDate() - 1);
   const dataDeOntem = `${ontem.getFullYear()}-${String(ontem.getMonth() + 1).padStart(2, '0')}-${String(ontem.getDate()).padStart(2, '0')}`;
   await irPara('#/agenda');
-  botaoNovaDiaria().click();
-  folha = await folhaDoTopo();
+  await novaDiariaMinha();
+  folha = await folhaCom('Nova diária');
   preencher(folha, 'nome', 'Diária de ontem');
   preencher(folha, 'data', dataDeOntem);
   preencher(folha, 'hora', '19:00');
@@ -294,6 +301,79 @@ async function rodar() {
   await aguardar(() => janela().location.hash === '#/agenda');
   confere('diária excluída e voltou para a agenda', janela().location.hash === '#/agenda' && !$('#view').textContent.includes('Casamento Teste'));
 
+  // 7b. Gerenciar Diárias: marcar dois dias de um pedreiro, ver na agenda e pagar o de hoje
+  const agora = new Date(), dataDeHoje = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+  await irPara('#/diaristas');
+  confere('Gerenciar Diárias: primeira vez explica e oferece o botão grande', $('#view').textContent.includes('Gerenciar Diárias') && $('#view').textContent.includes('Marcar a primeira diária'));
+  confere('aba Diaristas na barra de baixo', !!$('#tabbar [data-aba="diaristas"]') && $('#tabbar [data-aba="diaristas"]').classList.contains('on'));
+  $('[data-acao="trabalho-novo"]').click();
+  folha = await folhaCom('Marcar diária');
+  confere('formulário "Marcar diária" abre', !!folha);
+  preencher(folha, 'nome', 'João');
+  folha.querySelector('[data-funcao="Pedreiro"]').click();
+  confere('tocar na função preenche o campo', folha.querySelector('[name=funcao]').value === 'Pedreiro' && folha.querySelector('[data-funcao="Pedreiro"]').classList.contains('on'));
+  preencher(folha, 'valor', '100');
+  confere('hoje já vem escolhido no calendário', folha.querySelector(`#trabalho-dias [data-dia="${dataDeHoje}"]`)?.classList.contains('sel'));
+  let outroDia = [...folha.querySelectorAll('#trabalho-dias [data-dia]')].find(botao => botao.dataset.dia > dataDeHoje);
+  if (!outroDia) { folha.querySelector('#trabalho-dias [data-mes="1"]').click(); outroDia = folha.querySelector('#trabalho-dias [data-dia]'); }
+  const dataDoOutroDia = outroDia.dataset.dia;
+  outroDia.click();
+  confere('tocar num dia escolhe o dia', folha.querySelector(`#trabalho-dias [data-dia="${dataDoOutroDia}"]`)?.classList.contains('sel'));
+  confere('total: 2 dias × R$ 100,00 = R$ 200,00', texto(folha.querySelector('#trabalho-resumo')) === '2 dias × R$ 100,00' && texto(folha.querySelector('#trabalho-total')) === 'R$ 200,00', texto(folha.querySelector('#trabalho-resumo')) + ' = ' + texto(folha.querySelector('#trabalho-total')));
+  enviar(folha);
+  await folhasFechadas();
+  confere('avisa "2 diárias de João marcadas"', textoDoAviso().includes('2 diárias de João marcadas'), textoDoAviso());
+  const linhaDeHoje = await aguardar(() => $$('.pendente-item.trabalho').find(linha => texto(linha).includes('João')));
+  confere('João aparece em "Hoje" com o botão Paguei', !!linhaDeHoje && texto(linhaDeHoje).includes('Pedreiro') && texto(linhaDeHoje).includes('R$ 100,00') && !!linhaDeHoje.querySelector('[data-acao="trabalho-pagar"]'), linhaDeHoje && texto(linhaDeHoje));
+  confere('"Falta pagar" mostra a diária de hoje (R$ 100,00)', texto($('.stat')).includes('R$ 100,00'), texto($('.stat')));
+  confere('o outro dia aparece nos próximos dias', $$('button.row-item.trabalho').some(linha => texto(linha).includes('João')));
+  await irPara('#/agenda');
+  confere('agenda mostra quem trabalha, a função e o valor', await aguardar(() => $$('[data-acao="trabalho-abrir"]').some(linha => texto(linha).includes('João') && texto(linha).includes('Pedreiro') && texto(linha).includes('R$ 100,00'))));
+  confere('agenda mostra o total de diaristas no mês', texto($('.linha-diaristas') || $('#view')).includes('Diaristas no mês'));
+  botaoNovaDiaria().click();
+  folha = await folhaCom('O que você quer marcar?');
+  folha.querySelector('[data-escolha="pessoa"]').click();
+  folha = await folhaCom('Marcar diária');
+  confere('"Alguém vai trabalhar para mim" abre o formulário de diarista', !!folha);
+  folha.querySelector('.chip-pessoa').click();
+  confere('tocar na pessoa preenche nome, função e valor', folha.querySelector('[name=nome]').value === 'João' && folha.querySelector('[name=funcao]').value === 'Pedreiro' && folha.querySelector('[name=valor]').value === '100,00');
+  confere('dias em que a pessoa já está marcada aparecem no calendário e saem da escolha', !!folha.querySelector(`#trabalho-dias [data-dia="${dataDeHoje}"].ocupado:not(.sel)`) && texto(folha.querySelector('#trabalho-resumo')) === 'Nenhum dia escolhido', texto(folha.querySelector('#trabalho-resumo')));
+  folha.querySelector(`#trabalho-dias [data-dia="${dataDeHoje}"]`).click();
+  enviar(folha);
+  await esperar(200);
+  confere('não marca a mesma pessoa duas vezes no mesmo dia', textoDoAviso().includes('já está marcado'), textoDoAviso());
+  folha.querySelector('.sheet-x').click();
+  await folhasFechadas();
+  await irPara('#/inicio');
+  confere('início mostra quem trabalha hoje', await aguardar(() => $('#view').textContent.includes('Trabalham para você hoje') && texto($('#view')).includes('João')));
+  await irPara('#/diaristas');
+  (await aguardar(() => $('[data-acao="trabalho-pagar"]'))).click();
+  confere('"Paguei" anota o pagamento', await aguardar(() => texto($('#toast')).includes('Pagamento de R$ 100,00 anotado')), textoDoAviso());
+  confere('depois de pagar: "Pago" e nada falta pagar', await aguardar(() => { const linha = $$('.pendente-item.trabalho').find(item => texto(item).includes('João')); return linha && texto(linha).includes('Pago') && !linha.querySelector('[data-acao="trabalho-pagar"]') && texto($('.stat')).includes('R$ 0,00'); }));
+
+  // 7c. Escolher as abas que aparecem
+  await irPara('#/configuracoes');
+  const interruptorDaAba = tela => $(`[data-ao-mudar="abas-mostrar"][data-id="${tela}"]`);
+  confere('Minhas configurações mostra as abas com interruptores', $('#view').textContent.includes('Abas do aplicativo') && ['agenda', 'ganhos', 'despesas', 'diaristas'].every(tela => interruptorDaAba(tela)?.checked));
+  interruptorDaAba('ganhos').click();
+  confere('esconder "Ganhos" tira a aba da barra', await aguardar(() => !$('#tabbar [data-aba="ganhos"]') && $('#tabbar [data-aba="inicio"]')));
+  await irPara('#/mais');
+  confere('aba escondida continua em Planejamento', $('#view').textContent.includes('Abas escondidas') && !!$('#view a[href="#/ganhos"]'));
+  await irPara('#/configuracoes');
+  interruptorDaAba('diaristas').click();
+  await aguardar(() => !$('#tabbar [data-aba="diaristas"]'));
+  await irPara('#/agenda');
+  botaoNovaDiaria().click();
+  folha = await folhaDoTopo();
+  confere('sem a aba Diaristas, "+ Diária" vai direto para a diária própria', folha.textContent.includes('Nova diária') && !folha.textContent.includes('O que você quer marcar'), folha.textContent.slice(0, 80));
+  folha.querySelector('.sheet-x').click();
+  await folhasFechadas();
+  await irPara('#/configuracoes');
+  interruptorDaAba('ganhos').click();
+  await aguardar(() => $('#tabbar [data-aba="ganhos"]'));
+  interruptorDaAba('diaristas').click();
+  confere('mostrar de novo devolve as abas na ordem', await aguardar(() => $$('#tabbar [data-aba]').map(aba => aba.dataset.aba).join(',') === 'inicio,agenda,ganhos,despesas,diaristas,mais'), $$('#tabbar [data-aba]').map(aba => aba.dataset.aba).join(','));
+
   // 8. Confere no banco (instância separada do estado)
   const estado = await import('../js/dados/estado.js');
   const financas = await import('../js/financas/index.js');
@@ -304,10 +384,12 @@ async function rodar() {
   confere('categoria excluída fica marcada (não some do histórico)', estado.listar('categories').some(categoria => categoria.nome === 'Casa' && categoria.excluido));
   confere('registro de alterações preenchido', estado.listar('audit').length >= 10);
   const saldo = financas.saldos();
-  confere('saldo disponível = 50 + 300 − 90', saldo.livre === 5000 + 30000 - 9000, saldo.livre);
+  const dias = estado.listar('workdays');
+  confere('diárias de João gravadas (2 dias, 1 pago)', estado.listar('workers').length === 1 && dias.length === 2 && dias.filter(dia => dia.status === 'pago').length === 1 && dias.every(dia => dia.valor === 10000 && dia.funcao === 'Pedreiro'));
+  confere('saldo disponível = 50 + 300 − 90 − 100 (diária paga)', saldo.livre === 5000 + 30000 - 9000 - 10000, saldo.livre);
 
   // 9. Todas as telas desenham sem erro e sem travessão
-  for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'categorias', 'configuracoes', 'registro']) {
+  for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'diaristas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'categorias', 'configuracoes', 'registro']) {
     await irPara('#/' + tela);
     const conteudo = $('#view').textContent;
     confere('tela ' + tela, !conteudo.includes('Erro ao exibir') && conteudo.length > 50 && (tela === 'registro' || !conteudo.includes('—')));
