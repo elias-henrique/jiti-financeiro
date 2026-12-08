@@ -39,15 +39,45 @@ Faça backups com frequência: se você limpar os dados do navegador ou trocar d
 
 ```
 index.html, manifest.webmanifest, sw.js   app, instalação e cache offline
-css/app.css                               tema escuro
-js/db.js        banco local (tabelas no IndexedDB)
-js/store.js     dados em memória + gravação em transação + registro de alterações
-js/finance.js   todas as regras e cálculos (saldos, distribuição, festas, recorrência, previsão)
-js/ui.js        componentes (folhas, confirmação, campos, ícones)
-js/charts.js    gráficos em SVG
-js/views/*.js   telas (início, agenda, festa, ganhos, despesas, reserva, investimentos…)
-tests/          testes automatizados (abrir em um navegador com perfil limpo)
+css/app.css            tema escuro (preto e branco)
+js/app.js              inicialização e navegação entre as telas (#/tela/parâmetro)
+js/utilidades.js       dinheiro, datas, períodos e textos
+js/cores.js            cores usadas pelo JavaScript (as mesmas do tema)
+
+js/dados/              guarda e lê os dados
+  banco.js             banco local (tabelas no IndexedDB)
+  estado.js            dados em memória, gravação em transação e registro de alterações
+
+js/financas/           regras e cálculos, sem nada de tela
+  fontes.js            fontes de renda e atividades por diária
+  distribuicao.js      divisão de cada recebimento entre as categorias
+  saldos.js            saldos das contas, fluxos do período, histórico e extrato
+  eventos.js           diárias da agenda e seus pagamentos
+  despesas.js          recorrência e geração das cobranças
+  previsao.js          valores a receber, avisos e previsão do mês
+  metas.js             reserva de emergência e investimentos
+  index.js             reúne tudo acima num só import
+
+js/interface/          peças reutilizadas pelas telas
+  icones.js            ícones em SVG
+  acoes.js             cliques e mudanças (data-acao, data-ao-mudar)
+  folhas.js            folhas que sobem de baixo, confirmação e aviso
+  componentes.js       campos, cartões, seletor de período
+  graficos.js          gráficos em SVG
+  index.js             reúne tudo acima num só import
+
+js/telas/              uma tela por arquivo (início, agenda, evento, ganhos, despesas,
+                       reserva, investimentos, distribuição, extrato, fontes, configurações…)
+tests/                 testes automatizados (abrir em um navegador com perfil limpo)
 ```
+
+### Nomes no código
+
+Funções, variáveis, arquivos, telas e ações estão em português, com nomes por extenso (`saldos`, `previsaoDoMes`, `abrirFormularioDeDespesa`, `data-acao="despesas-nova"`).
+
+A exceção são os **nomes gravados no banco** (tabelas e campos, como `incomes`, `sourceId`, `venc`, `pagoEm`) e o formato do arquivo de backup. Eles continuam como estavam para que os dados já salvos nos celulares e os backups antigos continuem funcionando. Mudar esses nomes exigiria uma migração dos dados.
+
+O banco não usa índices do IndexedDB: tudo é carregado para a memória ao abrir o app. Consultas frequentes usam índices em memória, como os pagamentos agrupados por diária em `financas/eventos.js`, que são refeitos a cada alteração.
 
 ### Tabelas
 
@@ -74,4 +104,4 @@ tests/          testes automatizados (abrir em um navegador com perfil limpo)
 
 ### Ao publicar uma atualização
 
-Aumente `VERSION` em `sw.js`. Os celulares baixam a versão nova e o app recarrega sozinho uma vez.
+Aumente `VERSAO` em `sw.js` e, se criar um arquivo novo, inclua-o na lista `ARQUIVOS`. Os celulares baixam a versão nova e o app recarrega sozinho uma vez.

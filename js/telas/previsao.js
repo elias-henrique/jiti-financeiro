@@ -1,0 +1,47 @@
+// Previsão financeira: quanto deve sobrar no fim do mês (sem tratar previstos como dinheiro disponível).
+import { previsaoDoMes, nomeDaFonte, corDaFonte } from '../financas/index.js';
+import { emReais, formatarData, escaparHtml, hoje } from '../utilidades.js';
+import { barraDoTopo, linhaDeValor, vazio, icone, etiqueta } from '../interface/index.js';
+import { linhaDaCobranca } from './despesas.js';
+
+/** Linha de um valor a receber: diárias abrem o evento; ganhos levam à tela de ganhos */
+function linhaAReceber(item, dataHoje) {
+  const evento = item.origem === 'evento';
+  return `<a class="row-item" href="${evento ? '#/evento/' + item.id : '#/ganhos'}">
+    <span class="dot" style="background:${corDaFonte(item.fonteId)}"></span>
+    <div class="main"><div class="t">${escaparHtml(item.titulo)}</div><div class="s">${escaparHtml(nomeDaFonte(item.fonteId))}${evento ? ' · diária' : ''} · ${formatarData(item.data)}</div></div>
+    <div class="end"><div class="v num">${emReais(item.valor)}</div>${item.data < dataHoje ? etiqueta('Atrasado', 'red') : ''}</div></a>`;
+}
+
+export function renderizar() {
+  const previsao = previsaoDoMes(), dataHoje = hoje();
+  const linhas = previsao.aReceber.map(item => linhaAReceber(item, dataHoje)).join('');
+  const colunas = previsao.porFonte.length >= 3 ? 3 : 2;
+
+  return `${barraDoTopo('Previsão do mês', '#/mais')}
+  <p class="muted small mb">Estimativa até ${formatarData(previsao.fim)}. Valores previstos só viram saldo quando forem recebidos.</p>
+  <div class="card">
+    ${linhaDeValor('Saldo atual (disponível)', emReais(previsao.saldo))}
+    ${linhaDeValor('<span class="pos">+ Previsto para receber</span>', emReais(previsao.previsto))}
+    ${linhaDeValor('<span class="neg">− Despesas futuras</span>', emReais(previsao.despesasDoSaldo))}
+    ${linhaDeValor('<span class="warn">− Separação prevista (reservas)</span>', emReais(previsao.separacao))}
+    <div class="kv total big-total"><span class="k">Saldo estimado no fim do mês</span><span class="num ${previsao.estimado < 0 ? 'neg' : ''}">${emReais(previsao.estimado)}</span></div>
+  </div>
+  <div class="card mt">
+    <div class="between"><span class="muted">Se nada mais for recebido</span><b class="num ${previsao.semReceber < 0 ? 'neg' : ''}">${emReais(previsao.semReceber)}</b></div>
+    <div class="dim small mt-xs">Saldo atual menos as despesas do mês. ${previsao.semReceber < 0 ? 'Atenção: o saldo atual não cobre as contas.' : ''}</div>
+  </div>
+
+  <h2>Previsto para receber · ${emReais(previsao.previsto)}</h2>
+  ${previsao.porFonte.length ? `<div class="grid${colunas}">${previsao.porFonte.map(grupo => `<div class="card stat"><div class="label"><i class="dot" style="background:${grupo.cor}"></i> ${escaparHtml(grupo.rotulo)}</div><div class="val num">${emReais(grupo.valor)}</div></div>`).join('')}</div>` : ''}
+  <div class="list mt">${linhas || vazio('Nada previsto para receber até o fim do mês.')}</div>
+
+  <h2>Separação prevista dos recebimentos</h2>
+  <div class="card">${previsao.porCategoria.length
+    ? previsao.porCategoria.map(categoria => linhaDeValor(`<i class="dot" style="background:${categoria.cor}"></i>${escaparHtml(categoria.rotulo)}`, emReais(categoria.valor))).join('') + linhaDeValor('Total', emReais(previsao.separacao), 'total')
+    : vazio('Nenhuma categoria de distribuição ativa.')}</div>
+
+  <h2>Despesas até o fim do mês · ${emReais(previsao.despesasDoSaldo + previsao.despesasDeOutrasContas)}</h2>
+  <div class="list">${previsao.cobrancas.length ? previsao.cobrancas.map(linhaDaCobranca).join('') : vazio('Nenhuma despesa pendente até o fim do mês.')}</div>
+  ${previsao.despesasDeOutrasContas ? `<p class="dim small mt-xs">${icone('info', 14)} ${emReais(previsao.despesasDeOutrasContas)} serão pagos com valores separados/reserva e não reduzem o saldo disponível.</p>` : ''}`;
+}

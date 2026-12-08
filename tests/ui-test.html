@@ -7,179 +7,195 @@
 <pre id="out">rodando… (use um perfil de navegador LIMPO: o teste grava dados no banco local)</pre>
 <script type="module">
 // Dirige o app real: clica, preenche e envia formulários, e confere o resultado no banco.
-const out = [], fr = document.getElementById('app');
-let fails = 0;
-const ok = (name, cond, extra = '') => { if (!cond) fails++; out.push(`${cond ? 'OK  ' : 'FAIL'} ${name}${cond ? '' : ' ' + extra}`); };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const W = () => fr.contentWindow, D = () => fr.contentDocument;
-async function until(fn, ms = 3000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { const v = fn(); if (v) return v; } catch {} await sleep(40); } return null; }
-const $ = s => D().querySelector(s), $$ = s => [...D().querySelectorAll(s)];
-const sheet = () => [...D().querySelectorAll('.sheet-wrap')].filter(w => !w.querySelector('.sheet').closest('.sheet-wrap:not(.open)')).pop();
-const topSheet = () => until(() => { const s = $$('.sheet-wrap.open'); return s[s.length - 1]; });
-const go = async h => { W().location.hash = h; await sleep(150); };
-const setVal = (root, name, v) => { const el = root.querySelector(`[name="${name}"]`); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
-const submit = root => root.querySelector('form').requestSubmit();
-const closed = async () => { await until(() => !$$('.sheet-wrap').length); await sleep(100); };
-const txt = el => el.textContent.replace(/ /g, ' ');
-const toastText = () => $('#toast').textContent;
+const linhas = [], quadro = document.getElementById('app');
+let falhas = 0;
+const confere = (nome, condicao, detalhe = '') => { if (!condicao) falhas++; linhas.push(`${condicao ? 'OK  ' : 'FAIL'} ${nome}${condicao ? '' : ' ' + detalhe}`); };
+const esperar = ms => new Promise(resolver => setTimeout(resolver, ms));
+const janela = () => quadro.contentWindow, documento = () => quadro.contentDocument;
+/** Repete até a função devolver algo verdadeiro (ou o tempo acabar) */
+async function aguardar(funcao, ms = 3000) {
+  const inicio = Date.now();
+  while (Date.now() - inicio < ms) { try { const valor = funcao(); if (valor) return valor; } catch {} await esperar(40); }
+  return null;
+}
+const $ = seletor => documento().querySelector(seletor), $$ = seletor => [...documento().querySelectorAll(seletor)];
+const folhaDoTopo = () => aguardar(() => { const abertas = $$('.sheet-wrap.open'); return abertas[abertas.length - 1]; });
+const folhaCom = texto => aguardar(() => { const abertas = $$('.sheet-wrap.open'); const topo = abertas[abertas.length - 1]; return topo?.textContent.includes(texto) && topo; });
+const irPara = async endereco => { janela().location.hash = endereco; await esperar(150); };
+const preencher = (raiz, nome, valor) => {
+  const campo = raiz.querySelector(`[name="${nome}"]`);
+  campo.value = valor;
+  campo.dispatchEvent(new Event('input', { bubbles: true }));
+  campo.dispatchEvent(new Event('change', { bubbles: true }));
+};
+const enviar = raiz => raiz.querySelector('form').requestSubmit();
+const folhasFechadas = async () => { await aguardar(() => !$$('.sheet-wrap').length); await esperar(100); };
+/** Texto do elemento com espaços não separáveis (usados nos valores em R$) trocados por espaços comuns */
+const texto = elemento => elemento.textContent.replace(/\u00a0/g, ' ');
+const textoDoAviso = () => $('#toast').textContent;
 
-async function run() {
-  fr.src = '../index.html#/agenda';
-  await until(() => D()?.querySelector('[data-act="ag-new"]'), 6000);
-  ok('app carregou', !!$('[data-act="ag-new"]'));
-  ok('botão da agenda diz "Diária" (sem "Festa")', $('[data-act="ag-new"]').textContent.includes('Diária') && !/festa|trabalho/i.test($('#view').textContent), $('[data-act="ag-new"]').textContent);
+async function rodar() {
+  quadro.src = '../index.html#/agenda';
+  await aguardar(() => documento()?.querySelector('[data-acao="agenda-nova-diaria"]'), 6000);
+  const botaoNovaDiaria = () => $('[data-acao="agenda-nova-diaria"]');
+  confere('app carregou', !!botaoNovaDiaria());
+  confere('botão da agenda diz "Diária" (sem "Festa")', botaoNovaDiaria().textContent.includes('Diária') && !/festa|trabalho/i.test($('#view').textContent), botaoNovaDiaria().textContent);
 
-  // 1. Nova festa com diária padrão + extras
-  $('[data-act="ag-new"]').click();
-  let s = await topSheet();
-  ok('formulário "Nova diária" abriu', !!s && s.textContent.includes('Nova diária'));
-  ok('diária padrão preenchida (150,00)', s.querySelector('[name=diaria]').value === '150,00', s.querySelector('[name=diaria]').value);
-  setVal(s, 'nome', 'Casamento Teste');
-  s.querySelector('[data-x-add="Hora extra"]').click();
-  s.querySelector('[data-x-add="Gorjeta"]').click();
-  const xv = s.querySelectorAll('[name=xv]');
-  xv[0].value = '30'; xv[1].value = '20'; xv[1].dispatchEvent(new Event('input', { bubbles: true }));
-  ok('total calculado R$ 200,00', s.querySelector('#ev-total').textContent.replace(/\s/g, ' ') === 'R$ 200,00', s.querySelector('#ev-total').textContent);
-  submit(s);
-  await closed();
-  const row = await until(() => $$('a.row-item').find(a => a.textContent.includes('Casamento Teste')));
-  ok('festa aparece na agenda', !!row);
-  const evId = row.getAttribute('href').split('/').pop();
+  // 1. Nova diária com a diária padrão + extras
+  botaoNovaDiaria().click();
+  let folha = await folhaDoTopo();
+  confere('formulário "Nova diária" abriu', !!folha && folha.textContent.includes('Nova diária'));
+  confere('diária padrão preenchida (150,00)', folha.querySelector('[name=diaria]').value === '150,00', folha.querySelector('[name=diaria]').value);
+  preencher(folha, 'nome', 'Casamento Teste');
+  folha.querySelector('[data-extra-adicionar="Hora extra"]').click();
+  folha.querySelector('[data-extra-adicionar="Gorjeta"]').click();
+  const valoresExtras = folha.querySelectorAll('[name=extraValor]');
+  valoresExtras[0].value = '30'; valoresExtras[1].value = '20'; valoresExtras[1].dispatchEvent(new Event('input', { bubbles: true }));
+  confere('total calculado R$ 200,00', folha.querySelector('#evento-total').textContent.replace(/\s/g, ' ') === 'R$ 200,00', folha.querySelector('#evento-total').textContent);
+  enviar(folha);
+  await folhasFechadas();
+  const linhaDoEvento = await aguardar(() => $$('a.row-item').find(link => link.textContent.includes('Casamento Teste')));
+  confere('diária aparece na agenda', !!linhaDoEvento);
+  const idDoEvento = linhaDoEvento.getAttribute('href').split('/').pop();
 
-  // 1b. Nova atividade com diária própria e trabalho usando ela
-  await go('#/config');
-  $('[data-act="fo-new"][data-tipo="diaria"]').click();
-  s = await topSheet();
-  ok('formulário de atividade já vem como "por diária"', s.querySelector('[name=tipo]').value === 'diaria');
-  setVal(s, 'nome', 'Diarista');
-  setVal(s, 'diaria', '120');
-  submit(s);
-  await closed();
-  ok('atividade aparece nas configurações', txt($('#view')).includes('Diarista') && txt($('#view')).includes('R$ 120,00'));
-  await go('#/agenda');
-  $('[data-act="ag-new"]').click();
-  s = await topSheet();
-  ok('formulário pede a atividade', !!s.querySelector('select[name=sourceId]'));
-  setVal(s, 'sourceId', 'garcom');
-  ok('diária do Garçom (150,00)', s.querySelector('[name=diaria]').value === '150,00', s.querySelector('[name=diaria]').value);
-  const dId = [...s.querySelectorAll('[name=sourceId] option')].find(o => o.textContent.startsWith('Diarista')).value;
-  setVal(s, 'sourceId', dId);
-  ok('trocar atividade troca a diária (120,00)', s.querySelector('[name=diaria]').value === '120,00', s.querySelector('[name=diaria]').value);
-  setVal(s, 'nome', 'Faxina apartamento');
-  submit(s);
-  await closed();
-  ok('trabalho da Diarista listado', await until(() => $$('a.row-item').some(a => txt(a).includes('Faxina apartamento') && txt(a).includes('Diarista') && txt(a).includes('R$ 120,00'))));
+  // 1b. Nova atividade com diária própria, e uma diária usando ela
+  await irPara('#/configuracoes');
+  $('[data-acao="fonte-nova"][data-tipo="diaria"]').click();
+  folha = await folhaDoTopo();
+  confere('formulário de atividade já vem como "por diária"', folha.querySelector('[name=tipo]').value === 'diaria');
+  preencher(folha, 'nome', 'Diarista');
+  preencher(folha, 'diaria', '120');
+  enviar(folha);
+  await folhasFechadas();
+  confere('atividade aparece nas configurações', texto($('#view')).includes('Diarista') && texto($('#view')).includes('R$ 120,00'));
+  await irPara('#/agenda');
+  botaoNovaDiaria().click();
+  folha = await folhaDoTopo();
+  confere('formulário pede a atividade', !!folha.querySelector('select[name=sourceId]'));
+  preencher(folha, 'sourceId', 'garcom');
+  confere('diária do Garçom (150,00)', folha.querySelector('[name=diaria]').value === '150,00', folha.querySelector('[name=diaria]').value);
+  const idDaDiarista = [...folha.querySelectorAll('[name=sourceId] option')].find(opcao => opcao.textContent.startsWith('Diarista')).value;
+  preencher(folha, 'sourceId', idDaDiarista);
+  confere('trocar atividade troca a diária (120,00)', folha.querySelector('[name=diaria]').value === '120,00', folha.querySelector('[name=diaria]').value);
+  preencher(folha, 'nome', 'Faxina apartamento');
+  enviar(folha);
+  await folhasFechadas();
+  confere('diária da Diarista listada', await aguardar(() => $$('a.row-item').some(link => texto(link).includes('Faxina apartamento') && texto(link).includes('Diarista') && texto(link).includes('R$ 120,00'))));
 
   // 2. Pagamento parcial
-  await go('#/festa/' + evId);
-  $('[data-act="fe-pay"]').click();
-  s = await topSheet();
-  ok('pagamento sugere o restante (200,00)', s.querySelector('[name=valor]').value === '200,00', s.querySelector('[name=valor]').value);
-  setVal(s, 'valor', '250');
-  submit(s);
-  await sleep(200);
-  ok('bloqueia pagamento acima do restante', toastText().includes('Máximo'), toastText());
-  setVal(s, 'valor', '50');
-  submit(s);
-  s = await until(() => { const o = $$('.sheet-wrap.open'); return o.length && o[o.length - 1].textContent.includes('Distribuição do recebimento') && o[o.length - 1]; });
-  ok('mostra distribuição após receber', !!s);
-  ok('sobra 75% (R$ 37,50)', s && txt(s).includes('R$ 37,50'));
-  s.querySelector('[data-close-sheet]').click();
-  await closed();
-  ok('festa mostra parcial', txt($('#view')).includes('Parcial') && txt($('#view')).includes('Restante R$ 150,00'));
+  await irPara('#/evento/' + idDoEvento);
+  $('[data-acao="evento-pagar"]').click();
+  folha = await folhaDoTopo();
+  confere('pagamento sugere o restante (200,00)', folha.querySelector('[name=valor]').value === '200,00', folha.querySelector('[name=valor]').value);
+  preencher(folha, 'valor', '250');
+  enviar(folha);
+  await esperar(200);
+  confere('bloqueia pagamento acima do restante', textoDoAviso().includes('Máximo'), textoDoAviso());
+  preencher(folha, 'valor', '50');
+  enviar(folha);
+  folha = await folhaCom('Distribuição do recebimento');
+  confere('mostra distribuição após receber', !!folha);
+  confere('sobra 75% (R$ 37,50)', folha && texto(folha).includes('R$ 37,50'));
+  folha.querySelector('[data-fechar-folha]').click();
+  await folhasFechadas();
+  confere('diária mostra parcial', texto($('#view')).includes('Parcial') && texto($('#view')).includes('Restante R$ 150,00'));
 
   // 3. Ganho pendente → receber
-  await go('#/ganhos');
-  $('[data-act="gn-new"]').click();
-  s = await topSheet();
-  setVal(s, 'sourceId', 'entregas');
-  setVal(s, 'valor', '400');
-  s.querySelector('[name=status][value=pendente]').click();
-  setVal(s, 'descricao', 'Semana teste');
-  submit(s);
-  await closed();
-  const recBtn = await until(() => $('[data-act="gn-receive"]'));
-  ok('ganho pendente listado com botão Receber', !!recBtn);
-  recBtn.click();
-  s = await topSheet();
-  submit(s);
-  s = await until(() => { const o = $$('.sheet-wrap.open'); return o.length && o[o.length - 1].textContent.includes('Distribuição') && o[o.length - 1]; });
-  ok('receber mostra distribuição', !!s);
-  s?.querySelector('[data-close-sheet]').click();
-  await closed();
+  await irPara('#/ganhos');
+  $('[data-acao="ganhos-novo"]').click();
+  folha = await folhaDoTopo();
+  preencher(folha, 'sourceId', 'entregas');
+  preencher(folha, 'valor', '400');
+  folha.querySelector('[name=status][value=pendente]').click();
+  preencher(folha, 'descricao', 'Semana teste');
+  enviar(folha);
+  await folhasFechadas();
+  const botaoReceber = await aguardar(() => $('[data-acao="ganhos-receber"]'));
+  confere('ganho pendente listado com botão Receber', !!botaoReceber);
+  botaoReceber.click();
+  folha = await folhaDoTopo();
+  enviar(folha);
+  folha = await folhaCom('Distribuição');
+  confere('receber mostra distribuição', !!folha);
+  folha?.querySelector('[data-fechar-folha]').click();
+  await folhasFechadas();
 
-  // 4. Despesa com atalho "Academia"
-  await go('#/despesas');
-  $('[data-act="dp-new"]').click();
-  s = await topSheet();
-  s.querySelector('[data-q="Academia"]').click();
-  ok('atalho preenche nome e categoria', s.querySelector('[name=nome]').value === 'Academia' && s.querySelector('[name=categoria]').value === 'Saúde');
-  setVal(s, 'valor', '90');
-  submit(s);
-  await closed();
-  const bill = await until(() => $$('[data-act="bill-open"]').find(b => b.textContent.includes('Academia')));
-  ok('cobrança gerada automaticamente', !!bill);
-  bill.click();
-  s = await topSheet();
-  s.querySelector('form[data-pay]').requestSubmit();
-  await closed();
-  ok('conta paga aparece em Pagas', await until(() => $$('[data-act="bill-open"]').some(b => b.textContent.includes('Academia') && b.textContent.includes('Paga'))));
+  // 4. Despesa com o atalho "Academia"
+  await irPara('#/despesas');
+  $('[data-acao="despesas-nova"]').click();
+  folha = await folhaDoTopo();
+  folha.querySelector('[data-atalho="Academia"]').click();
+  confere('atalho preenche nome e categoria', folha.querySelector('[name=nome]').value === 'Academia' && folha.querySelector('[name=categoria]').value === 'Saúde');
+  preencher(folha, 'valor', '90');
+  enviar(folha);
+  await folhasFechadas();
+  const cobranca = await aguardar(() => $$('[data-acao="cobranca-abrir"]').find(botao => botao.textContent.includes('Academia')));
+  confere('cobrança gerada automaticamente', !!cobranca);
+  cobranca.click();
+  folha = await folhaDoTopo();
+  folha.querySelector('form[data-pagar]').requestSubmit();
+  await folhasFechadas();
+  confere('conta paga aparece em Pagas', await aguardar(() => $$('[data-acao="cobranca-abrir"]').some(botao => botao.textContent.includes('Academia') && botao.textContent.includes('Paga'))));
 
-  // 5. Distribuição não pode passar de 100%
-  await go('#/distrib');
-  $('[data-act="ds-new"]').click();
-  s = await topSheet();
-  setVal(s, 'nome', 'Excesso');
-  setVal(s, 'pct', '80');
-  submit(s);
-  await sleep(200);
-  ok('bloqueia distribuição acima de 100%', toastText().includes('100%'), toastText());
-  setVal(s, 'pct', '15');
-  submit(s);
-  await closed();
-  ok('categoria de 15% criada (total 40%)', $('#view').textContent.includes('40%'));
+  // 5. A distribuição não pode passar de 100%
+  await irPara('#/distribuicao');
+  $('[data-acao="distribuicao-nova"]').click();
+  folha = await folhaDoTopo();
+  preencher(folha, 'nome', 'Excesso');
+  preencher(folha, 'pct', '80');
+  enviar(folha);
+  await esperar(200);
+  confere('bloqueia distribuição acima de 100%', textoDoAviso().includes('100%'), textoDoAviso());
+  preencher(folha, 'pct', '15');
+  enviar(folha);
+  await folhasFechadas();
+  confere('categoria de 15% criada (total 40%)', $('#view').textContent.includes('40%'));
 
-  // 6. Reserva: depósito e retirada acima do saldo
-  await go('#/reserva');
-  $('[data-act="mv-new"][data-k="res-ret"]').click();
-  s = await topSheet();
-  setVal(s, 'valor', '999999');
-  submit(s);
-  await sleep(200);
-  ok('bloqueia retirada maior que a reserva', toastText().includes('insuficiente'), toastText());
-  s.querySelector('.sheet-x').click();
-  await closed();
+  // 6. Reserva: retirada acima do saldo
+  await irPara('#/reserva');
+  $('[data-acao="movimentacao-nova"][data-tipo="res-ret"]').click();
+  folha = await folhaDoTopo();
+  preencher(folha, 'valor', '999999');
+  enviar(folha);
+  await esperar(200);
+  confere('bloqueia retirada maior que a reserva', textoDoAviso().includes('insuficiente'), textoDoAviso());
+  folha.querySelector('.sheet-x').click();
+  await folhasFechadas();
 
-  // 7. Excluir festa mantendo pagamentos
-  await go('#/festa/' + evId);
-  $('[data-act="fe-del"]').click();
-  s = await topSheet();
-  s.querySelector('[data-r="1"]').click();
-  await until(() => W().location.hash === '#/agenda');
-  ok('festa excluída e voltou para agenda', W().location.hash === '#/agenda' && !$('#view').textContent.includes('Casamento Teste'));
+  // 7. Excluir a diária mantendo os pagamentos
+  await irPara('#/evento/' + idDoEvento);
+  $('[data-acao="evento-excluir"]').click();
+  folha = await folhaDoTopo();
+  folha.querySelector('[data-resposta="sim"]').click();
+  await aguardar(() => janela().location.hash === '#/agenda');
+  confere('diária excluída e voltou para a agenda', janela().location.hash === '#/agenda' && !$('#view').textContent.includes('Casamento Teste'));
 
-  // 8. Confere no banco (instância separada do store)
-  const store = await import('../js/store.js');
-  const F = await import('../js/finance.js');
-  await store.load();
-  const incs = store.all('incomes');
-  ok('pagamento da festa mantido nos ganhos (sem vínculo)', incs.some(i => i.valor === 5000 && !i.eventId));
-  ok('ganho de entregas recebido com distribuição', incs.some(i => i.descricao === 'Semana teste' && i.status === 'recebido' && i.dist.length === 3));
-  ok('registro de alterações preenchido', store.all('audit').length >= 8);
-  const b = F.balances();
-  ok('saldo disponível = 37,50 + 300 − 90', b.livre === 3750 + 30000 - 9000, b.livre);
+  // 8. Confere no banco (instância separada do estado)
+  const estado = await import('../js/dados/estado.js');
+  const financas = await import('../js/financas/index.js');
+  await estado.carregar();
+  const ganhos = estado.listar('incomes');
+  confere('pagamento da diária mantido nos ganhos (sem vínculo)', ganhos.some(ganho => ganho.valor === 5000 && !ganho.eventId));
+  confere('ganho de entregas recebido com distribuição', ganhos.some(ganho => ganho.descricao === 'Semana teste' && ganho.status === 'recebido' && ganho.dist.length === 3));
+  confere('registro de alterações preenchido', estado.listar('audit').length >= 8);
+  const saldo = financas.saldos();
+  confere('saldo disponível = 37,50 + 300 − 90', saldo.livre === 3750 + 30000 - 9000, saldo.livre);
 
-  // 9. Todas as telas renderizam sem erro
-  for (const r of ['inicio', 'agenda', 'ganhos', 'despesas', 'mais', 'previsao', 'reserva', 'invest', 'distrib', 'extrato', 'fontes', 'config', 'log']) {
-    await go('#/' + r);
-    ok('tela ' + r, !$('#view').textContent.includes('Erro ao exibir') && $('#view').textContent.length > 50);
+  // 9. Todas as telas desenham sem erro
+  for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'configuracoes', 'registro']) {
+    await irPara('#/' + tela);
+    confere('tela ' + tela, !$('#view').textContent.includes('Erro ao exibir') && $('#view').textContent.length > 50);
   }
 
-  out.push('', fails ? `${fails} FALHA(S)` : 'TODOS OS TESTES DE INTERFACE PASSARAM');
-  document.getElementById('out').textContent = out.join('\n');
-  fetch('/__ui', { method: 'POST', body: out.join('\n') }).catch(() => {});
+  linhas.push('', falhas ? `${falhas} FALHA(S)` : 'TODOS OS TESTES DE INTERFACE PASSARAM');
+  document.getElementById('out').textContent = linhas.join('\n');
+  fetch('/__ui', { method: 'POST', body: linhas.join('\n') }).catch(() => {});
 }
-run().catch(e => { const m = 'ERRO: ' + e.stack + '\n' + out.join('\n'); document.getElementById('out').textContent = m; fetch('/__ui', { method: 'POST', body: m }).catch(() => {}); });
+rodar().catch(erro => {
+  const mensagem = 'ERRO: ' + erro.stack + '\n' + linhas.join('\n');
+  document.getElementById('out').textContent = mensagem;
+  fetch('/__ui', { method: 'POST', body: mensagem }).catch(() => {});
+});
 </script>
 </body>
 </html>

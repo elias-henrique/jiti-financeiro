@@ -1,90 +1,103 @@
-// Inicialização e roteamento (hash) do aplicativo.
-import { load, onChange, commit } from './store.js';
-import { billsToGenerate } from './finance.js';
-import { setRenderer, closeAllSheets, ico } from './ui.js';
-import * as inicio from './views/inicio.js';
-import * as agenda from './views/agenda.js';
-import * as festa from './views/festa.js';
-import * as ganhos from './views/ganhos.js';
-import * as despesas from './views/despesas.js';
-import * as mais from './views/mais.js';
-import * as previsao from './views/previsao.js';
-import * as reserva from './views/reserva.js';
-import * as invest from './views/invest.js';
-import * as distrib from './views/distrib.js';
-import * as extrato from './views/extrato.js';
-import * as fontes from './views/fontes.js';
-import * as config from './views/config.js';
-import * as log from './views/log.js';
-import './views/movs.js';
+// Inicialização e navegação do aplicativo. As telas são escolhidas pelo endereço: #/tela/parâmetro.
+import { carregar, aoMudar, salvar } from './dados/estado.js';
+import { cobrancasAGerar } from './financas/index.js';
+import { definirRenderizador, fecharTodasAsFolhas, icone } from './interface/index.js';
+import { escaparHtml } from './utilidades.js';
+import * as inicio from './telas/inicio.js';
+import * as agenda from './telas/agenda.js';
+import * as evento from './telas/evento.js';
+import * as ganhos from './telas/ganhos.js';
+import * as despesas from './telas/despesas.js';
+import * as mais from './telas/mais.js';
+import * as previsao from './telas/previsao.js';
+import * as reserva from './telas/reserva.js';
+import * as investimentos from './telas/investimentos.js';
+import * as distribuicao from './telas/distribuicao.js';
+import * as extrato from './telas/extrato.js';
+import * as fontes from './telas/fontes.js';
+import * as configuracoes from './telas/configuracoes.js';
+import * as registro from './telas/registro.js';
+// Movimentações não têm tela própria, mas registram ações usadas em várias telas (depositar, aportar, usar valor separado…)
+import './telas/movimentacoes.js';
 
-const routes = { inicio, agenda, festa, ganhos, despesas, mais, previsao, reserva, invest, distrib, extrato, fontes, config, log };
-const TAB_OF = { festa: 'agenda', previsao: 'mais', reserva: 'mais', invest: 'mais', distrib: 'mais', extrato: 'mais', fontes: 'mais', config: 'mais', log: 'mais' };
-const TABS = [['inicio', 'home', 'Início'], ['agenda', 'cal', 'Agenda'], ['ganhos', 'in', 'Ganhos'], ['despesas', 'out', 'Despesas'], ['mais', 'more', 'Mais']];
+/** Telas por nome no endereço (#/nome) */
+const TELAS = { inicio, agenda, evento, ganhos, despesas, mais, previsao, reserva, investimentos, distribuicao, extrato, fontes, configuracoes, registro };
+/** Aba da barra inferior que fica marcada em telas que não são abas */
+const ABA_DA_TELA = { evento: 'agenda', previsao: 'mais', reserva: 'mais', investimentos: 'mais', distribuicao: 'mais', extrato: 'mais', fontes: 'mais', configuracoes: 'mais', registro: 'mais' };
+/** Abas da barra inferior: [tela, ícone, rótulo] */
+const ABAS = [['inicio', 'inicio', 'Início'], ['agenda', 'calendario', 'Agenda'], ['ganhos', 'entrada', 'Ganhos'], ['despesas', 'saida', 'Despesas'], ['mais', 'mais', 'Mais']];
 
-const view = document.getElementById('view');
-const tabbar = document.getElementById('tabbar');
-tabbar.innerHTML = TABS.map(([r, i, l]) => `<a href="#/${r}" data-tab="${r}">${ico(i, 22)}<span>${l}</span></a>`).join('');
+const areaDaTela = document.getElementById('view');
+const barraDeAbas = document.getElementById('tabbar');
+barraDeAbas.innerHTML = ABAS.map(([tela, nomeDoIcone, rotulo]) => `<a href="#/${tela}" data-aba="${tela}">${icone(nomeDoIcone, 22)}<span>${rotulo}</span></a>`).join('');
 
-function route() {
-  const [name, ...params] = location.hash.replace(/^#\/?/, '').split('/');
-  return { name: routes[name] ? name : 'inicio', params };
+const cartaoDeErro = (titulo, erro) => `<div class="card"><b>${titulo}</b><p class="muted small">${escaparHtml(String(erro?.message || erro))}</p></div>`;
+
+/** Lê o endereço atual: nome da tela (ou início, se não existir) e parâmetros */
+function telaAtual() {
+  const [nome, ...parametros] = location.hash.replace(/^#\/?/, '').split('/');
+  return { nome: TELAS[nome] ? nome : 'inicio', parametros };
 }
 
-function render() {
-  const { name, params } = route();
-  const key = location.hash;
-  const same = view.dataset.route === key;
-  const y = window.scrollY;
+/** Desenha a tela atual. Mantém a rolagem quando a mesma tela é redesenhada (ex.: depois de salvar). */
+function desenharTela() {
+  const { nome, parametros } = telaAtual();
+  const endereco = location.hash;
+  const mesmaTela = areaDaTela.dataset.route === endereco;
+  const rolagem = window.scrollY;
   try {
-    view.innerHTML = routes[name].render(...params);
-  } catch (e) {
-    console.error(e);
-    view.innerHTML = `<div class="card"><b>Erro ao exibir esta tela.</b><p class="muted small">${String(e.message || e)}</p></div>`;
+    areaDaTela.innerHTML = TELAS[nome].renderizar(...parametros);
+  } catch (erro) {
+    console.error(erro);
+    areaDaTela.innerHTML = cartaoDeErro('Erro ao exibir esta tela.', erro);
   }
-  view.dataset.route = key;
-  window.scrollTo(0, same ? y : 0);
-  const tab = TAB_OF[name] || name;
-  tabbar.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  areaDaTela.dataset.route = endereco;
+  window.scrollTo(0, mesmaTela ? rolagem : 0);
+  const abaMarcada = ABA_DA_TELA[nome] || nome;
+  barraDeAbas.querySelectorAll('a').forEach(aba => aba.classList.toggle('on', aba.dataset.aba === abaMarcada));
 }
 
-setRenderer(render);
-onChange(render);
-window.addEventListener('hashchange', () => { closeAllSheets(); render(); });
+definirRenderizador(desenharTela);
+aoMudar(desenharTela);
+window.addEventListener('hashchange', () => { fecharTodasAsFolhas(); desenharTela(); });
 
-/** Gera cobranças recorrentes que venceram/vão vencer (idempotente) */
-async function generateBills() {
-  const ops = billsToGenerate();
-  const n = ops.filter(o => o.s === 'bills').length;
-  if (ops.length) await commit(ops, n ? `${n} cobrança(s) recorrente(s) gerada(s) automaticamente` : null);
+/** Gera as cobranças recorrentes que já venceram ou vão vencer (pode rodar várias vezes sem duplicar) */
+async function gerarCobrancas() {
+  const operacoes = cobrancasAGerar();
+  const novas = operacoes.filter(operacao => operacao.tabela === 'bills').length;
+  if (operacoes.length) await salvar(operacoes, novas ? `${novas} cobrança(s) recorrente(s) gerada(s) automaticamente` : null);
+}
+
+/** Instala o service worker (funcionamento offline). Quando uma versão nova é instalada, recarrega uma vez para mostrá-la. */
+function registrarServiceWorker() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  const tinhaVersao = !!navigator.serviceWorker.controller;
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!tinhaVersao || recarregou || document.querySelector('.sheet-wrap.open, .sheet.open')) return;
+    recarregou = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').then(registro => registro.update()).catch(() => {});
 }
 
 (async () => {
   try {
-    await load();
-    await generateBills();
-  } catch (e) {
-    view.innerHTML = `<div class="card"><b>Não foi possível abrir o banco de dados local.</b><p class="muted small">${String(e?.message || e)}</p></div>`;
+    await carregar();
+    await gerarCobrancas();
+  } catch (erro) {
+    areaDaTela.innerHTML = cartaoDeErro('Não foi possível abrir o banco de dados local.', erro);
     return;
   }
-  render();
-  // Ao voltar para o app em outro dia, atualiza datas e cobranças
-  let lastDay = new Date().toDateString();
+  desenharTela();
+  // Ao voltar para o app em outro dia, atualiza as datas e gera as cobranças novas
+  let ultimoDia = new Date().toDateString();
   document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState !== 'visible' || new Date().toDateString() === lastDay) return;
-    lastDay = new Date().toDateString();
-    await generateBills();
-    render();
+    if (document.visibilityState !== 'visible' || new Date().toDateString() === ultimoDia) return;
+    ultimoDia = new Date().toDateString();
+    await gerarCobrancas();
+    desenharTela();
   });
   navigator.storage?.persist?.();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    // Quando uma versão nova do app é instalada, recarrega uma vez para já mostrar a versão nova
-    const tinhaVersao = !!navigator.serviceWorker.controller;
-    let recarregou = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!tinhaVersao || recarregou || document.querySelector('.sheet-wrap.open, .sheet.open')) return;
-      recarregou = true; location.reload();
-    });
-    navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
-  }
+  registrarServiceWorker();
 })();
