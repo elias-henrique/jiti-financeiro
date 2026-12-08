@@ -15,7 +15,19 @@ O app precisa ser aberto uma vez por um endereço `https://` (ou `localhost`). D
 2. No celular, abra o endereço no **Chrome**.
 3. No menu ⋮, toque em **Instalar app** (ou **Adicionar à tela inicial**).
 
-Para gerar um APK de verdade, use o **PWABuilder** (pwabuilder.com) com o endereço publicado. Ele empacota o mesmo app.
+## APK para Android
+
+A pasta `android/` gera um APK com o app inteiro dentro. Ele funciona sem servidor e sem internet: nem pede a permissão de internet.
+
+```bash
+bash android/compilar.sh             # gera android/build/jiti-financeiro.apk
+bash android/compilar.sh --instalar  # gera e instala no celular conectado por USB (adb)
+```
+
+- **Requisitos:** JDK 17 e Android SDK (build-tools 34 + platform 34). O script os procura em `JAVA_HOME` e `ANDROID_HOME`; se não achar, usa `E:\Dev`.
+- **Chave de assinatura:** a primeira compilação cria `android/jiti.keystore`. **Guarde esse arquivo.** Sem ele não é possível atualizar o app instalado; seria preciso desinstalar, e isso apaga os dados do celular.
+- **Atualizar:** é só compilar e instalar de novo. Os dados continuam no celular.
+- **Backup no APK:** Exportar salva em Downloads; Compartilhar abre a janela de envio do Android.
 
 ## Como rodar no computador
 

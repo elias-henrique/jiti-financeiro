@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App Android do Jiti Financeiro: uma tela com o app web empacotado dentro do APK.
+     Não pede a permissão de internet: os dados nunca saem do aparelho. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.jiti.financeiro">
+
+    <application
+        android:label="Jiti Financeiro"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/TemaJiti"
+        android:allowBackup="false"
+        android:supportsRtl="false">
+
+        <activity
+            android:name=".AtividadePrincipal"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Entrega o arquivo de backup a outro app (WhatsApp, Drive…) ao compartilhar -->
+        <provider
+            android:name=".ProvedorDeBackup"
+            android:authorities="app.jiti.financeiro.backup"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

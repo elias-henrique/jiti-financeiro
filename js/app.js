@@ -70,7 +70,8 @@ async function gerarCobrancas() {
 
 /** Instala o service worker (funcionamento offline). Quando uma versão nova é instalada, recarrega uma vez para mostrá-la. */
 function registrarServiceWorker() {
-  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  // No APK (window.JitiAndroid) os arquivos já vêm dentro do app: não precisa de service worker
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:' || window.JitiAndroid) return;
   const tinhaVersao = !!navigator.serviceWorker.controller;
   let recarregou = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {

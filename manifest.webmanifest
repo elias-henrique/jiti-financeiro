@@ -1,7 +1,7 @@
 {
   "name": "Jiti Financeiro",
   "short_name": "Jiti",
-  "description": "Diárias, ganhos, despesas, agenda de festas, reserva e investimentos — offline.",
+  "description": "Diárias, ganhos, despesas, agenda de diárias, reserva e investimentos — offline.",
   "lang": "pt-BR",
   "start_url": "./index.html#/inicio",
   "scope": "./",

@@ -60,6 +60,14 @@ async function exportarBackup(compartilhar) {
   await salvarConfiguracoes({ lastBackup: agora }, 'Backup exportado');
   const backup = { app: IDENTIFICADOR_DO_APP, version: VERSAO_DO_BACKUP, exportedAt: agora, data: exportarDados() };
   const nomeDoArquivo = `jiti-financeiro-backup-${hoje()}.json`;
+  // No app Android (APK), salvar e compartilhar são feitos pelo próprio Android
+  if (window.JitiAndroid) {
+    const json = JSON.stringify(backup);
+    if (compartilhar && window.JitiAndroid.compartilharArquivo(nomeDoArquivo, json)) return;
+    const local = window.JitiAndroid.salvarArquivo(nomeDoArquivo, json);
+    avisar(local ? `Backup salvo em ${local}` : 'Não foi possível salvar o backup');
+    return;
+  }
   const conteudo = new Blob([JSON.stringify(backup)], { type: 'application/json' });
   if (compartilhar) {
     const arquivo = new File([conteudo], nomeDoArquivo, { type: 'application/json' });
@@ -93,7 +101,7 @@ export function renderizar() {
   <div class="card">
     ${linhaDeValor('Último backup', ajustes.lastBackup ? new Date(ajustes.lastBackup).toLocaleString('pt-BR') : '<span class="warn">nunca</span>')}
     ${linhaDeValor('Registros', `${contar('incomes')} ganhos · ${contar('events')} diárias · ${contar('bills')} cobranças`)}
-    ${linhaDeValor('Armazenamento persistente', armazenamentoPersistente == null ? '—' : armazenamentoPersistente ? 'sim' : 'não garantido')}
+    ${linhaDeValor('Armazenamento persistente', window.JitiAndroid ? 'sim (app instalado)' : armazenamentoPersistente == null ? '—' : armazenamentoPersistente ? 'sim' : 'não garantido')}
     <div class="row mt"><button class="btn primary" data-acao="configuracoes-exportar">${icone('banco', 16)} Exportar</button><button class="btn" data-acao="configuracoes-compartilhar">Compartilhar</button></div>
     <button class="btn block mt" data-acao="configuracoes-restaurar">Restaurar de um arquivo</button>
     <input type="file" id="configuracoes-arquivo" accept="application/json,.json" data-ao-mudar="configuracoes-arquivo" hidden>
