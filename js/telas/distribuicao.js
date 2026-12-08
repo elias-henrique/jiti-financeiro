@@ -31,8 +31,8 @@ export function renderizar() {
   const paraReserva = percentualPara('reserva'), paraInvestimentos = percentualPara('invest');
   const separadas = categorias.filter(categoria => categoria.destino === 'separado');
 
-  return `${barraDoTopo('Distribuição dos ganhos', '#/mais', `<button class="btn primary sm" data-acao="distribuicao-nova">${icone('adicionar', 16)} Categoria</button>`)}
-  <p class="muted small mb">Aplicada automaticamente a cada valor <b>efetivamente recebido</b> — nunca sobre valores previstos, e só uma vez por recebimento.</p>
+  return `${barraDoTopo('Separar parte dos ganhos', '#/configuracoes', `<button class="btn primary sm" data-acao="distribuicao-nova">${icone('adicionar', 16)} Categoria</button>`)}
+  <p class="muted small mb">Se quiser, o app separa automaticamente uma porcentagem de cada valor <b>que você recebe</b>. Valores a receber não entram, e cada recebimento é separado uma única vez.</p>
   <div class="card">
     <div class="between"><span class="label">Total separado</span><b class="num ${total > 100 ? 'neg' : ''}">${emPercentual(total)}</b></div>
     <div class="stack mt-xs">${categoriasAtivas().map(categoria => `<i style="width:${categoria.pct}%;background:${categoria.cor}"></i>`).join('')}<i style="width:${livre}%;background:${COR.trilho}"></i></div>
@@ -43,7 +43,7 @@ export function renderizar() {
   <h2>Categorias</h2>
   <div class="list">${categorias.length ? categorias.map(categoria => `<div class="row-item"><span class="dot" style="background:${categoria.cor}"></span>
     <div class="main" data-acao="distribuicao-editar" data-id="${categoria.id}"><div class="t">${escaparHtml(categoria.nome)} <span class="num muted">${emPercentual(categoria.pct)}</span></div><div class="s">${escaparHtml(DESTINOS[categoria.destino])}</div></div>
-    ${interruptor('distribuicao-ativar', categoria.id, categoria.ativo)}</div>`).join('') : vazio('Nenhuma categoria. Crie uma para separar automaticamente parte dos ganhos.')}</div>
+    ${interruptor('distribuicao-ativar', categoria.id, categoria.ativo)}</div>`).join('') : vazio('Nada configurado. Toque em + Categoria para separar uma parte de cada ganho (ex.: reserva de emergência 10%).')}</div>
 
   <h2>Simular recebimento</h2>
   <div class="card">
@@ -56,14 +56,14 @@ export function renderizar() {
   <div class="list">${separadas.map(categoria => `<div class="row-item"><span class="dot" style="background:${categoria.cor}"></span>
     <div class="main"><div class="t">${escaparHtml(categoria.nome)}</div><div class="s">acumulado dos recebimentos, menos o que já foi usado</div></div>
     <div class="end"><div class="v num">${emReais(saldo['aloc:' + categoria.id] || 0)}</div><button class="btn sm mt-xs" data-acao="movimentacao-nova" data-tipo="liberar" data-conta="aloc:${categoria.id}">Usar</button></div></div>`).join('')}</div>
-  <p class="dim small mt-xs">Uma despesa (ex.: dízimo) pode ser paga direto do valor separado — escolha “Pagar com” no cadastro da despesa.</p>` : ''}`;
+  <p class="dim small mt-xs">Uma despesa pode ser paga direto de um valor separado: escolha “Pagar com” no cadastro da despesa.</p>` : ''}`;
 }
 
 function abrirFormularioDeCategoria(categoria) {
   const nova = !categoria;
   const valores = categoria || { nome: '', pct: 10, destino: 'separado', cor: primeiraCorLivre(listar('allocations').map(c => c.cor), PALETA[0]), ativo: true };
   const conteudo = `<form autocomplete="off">
-    ${campoTexto('nome', 'Nome', valores.nome, 'text', 'required placeholder="Ex.: Ajuda para minha mãe"')}
+    ${campoTexto('nome', 'Nome', valores.nome, 'text', 'required placeholder="Ex.: Reserva, Poupança, Doações"')}
     ${campoTexto('pct', 'Percentual de cada recebimento (%)', String(valores.pct).replace('.', ','), 'text', 'inputmode="decimal" required')}
     ${campoSelecao('destino', 'O valor vai para', Object.entries(DESTINOS), valores.destino)}
     ${seletorDeCor(valores.cor)}

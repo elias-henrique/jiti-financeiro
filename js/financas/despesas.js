@@ -25,7 +25,7 @@ export function ocorrencia(despesa, n) {
 }
 
 const criarCobranca = (despesa, vencimento) => ({
-  id: idDaCobranca(despesa, vencimento), expenseId: despesa.id, nome: despesa.nome, categoria: despesa.categoria, valor: despesa.valor,
+  id: idDaCobranca(despesa, vencimento), expenseId: despesa.id, nome: despesa.nome, categoriaId: despesa.categoriaId ?? null, valor: despesa.valor,
   venc: vencimento, status: 'pendente', conta: despesa.conta || 'livre', createdAt: new Date().toISOString(),
 });
 

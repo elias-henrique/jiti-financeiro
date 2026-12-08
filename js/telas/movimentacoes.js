@@ -86,7 +86,7 @@ export function abrirFormularioDeMovimentacao(tipo, movimentacao, inicial = {}) 
       const form = corpo.querySelector('form'), campos = form.elements;
       form.querySelector('[data-excluir]')?.addEventListener('click', async () => {
         if (!(await confirmar('Excluir esta movimentação? Os saldos serão recalculados.', { botao: 'Excluir', perigo: true }))) return;
-        await salvar([{ tabela: 'moves', excluir: movimentacao.id }], `Movimentação excluída: ${movimentacao.desc || ROTULOS_DE_MOVIMENTACAO[tipo]} — ${emReais(movimentacao.valor)} (${formatarData(movimentacao.data)})`);
+        await salvar([{ tabela: 'moves', excluir: movimentacao.id }], `Movimentação excluída: ${movimentacao.desc || ROTULOS_DE_MOVIMENTACAO[tipo]}, ${emReais(movimentacao.valor)} (${formatarData(movimentacao.data)})`);
         await fechar();
         avisar('Movimentação excluída');
       });
@@ -108,7 +108,7 @@ export function abrirFormularioDeMovimentacao(tipo, movimentacao, inicial = {}) 
           if (mesmaOrigem) disponivel += movimentacao.valor; // ao editar, o valor antigo volta a estar disponível
           if (valor > disponivel) return avisar(`Saldo insuficiente: disponível ${emReais(disponivel)}`);
         }
-        await salvar([{ tabela: 'moves', gravar: registro }], `${movimentacao ? 'Movimentação editada' : ROTULOS_DE_MOVIMENTACAO[tipo]}: ${emReais(valor)} em ${formatarData(registro.data)} — ${nomeDaConta(registro.de)} → ${nomeDaConta(registro.para)}${registro.desc ? ' (' + registro.desc + ')' : ''}`);
+        await salvar([{ tabela: 'moves', gravar: registro }], `${movimentacao ? 'Movimentação editada' : ROTULOS_DE_MOVIMENTACAO[tipo]}: ${emReais(valor)} em ${formatarData(registro.data)}, de ${nomeDaConta(registro.de)} para ${nomeDaConta(registro.para)}${registro.desc ? ' (' + registro.desc + ')' : ''}`);
         await fechar();
         avisar('Registrado');
       };

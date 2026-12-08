@@ -33,7 +33,20 @@ export const paraCampoDeDinheiro = centavos => (centavos == null || isNaN(centav
 export const somar = (lista, valorDe = item => item) => lista.reduce((total, item) => total + (valorDe(item) || 0), 0);
 export const arredondar2 = n => Math.round(n * 100) / 100;
 /** Ordena registros pelo campo "ordem" e, no empate, pelo nome */
+/** Quantidade com a palavra no singular ou no plural: quantidade(2, 'ganho', 'ganhos') → '2 ganhos' */
+export const quantidade = (n, singular, plural) => `${n} ${n === 1 ? singular : plural}`;
 export const compararPorOrdemENome = (a, b) => (a.ordem ?? 99) - (b.ordem ?? 99) || a.nome.localeCompare(b.nome);
+/**
+ * Move um item uma posição para cima (direcao -1) ou para baixo (+1) numa lista já ordenada.
+ * Devolve só os registros cuja ordem mudou, já com a nova ordem (0, 1, 2…), prontos para gravar.
+ */
+export function moverNaOrdem(lista, id, direcao) {
+  const nova = [...lista], de = nova.findIndex(item => item.id === id), para = de + direcao;
+  if (de < 0 || para < 0 || para >= nova.length) return [];
+  [nova[de], nova[para]] = [nova[para], nova[de]];
+  const ordemAntiga = new Map(lista.map(item => [item.id, item.ordem]));
+  return nova.map((item, ordem) => ({ ...item, ordem })).filter(item => item.ordem !== ordemAntiga.get(item.id));
+}
 
 // ---------- Datas ----------
 /** Data usada quando não há limite final */

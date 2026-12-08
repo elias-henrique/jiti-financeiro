@@ -25,7 +25,10 @@ export function abrirFolha({ titulo, conteudo, aoMontar, aoFechar }) {
   pilha.push(folha);
   history.pushState({ folha: pilha.length }, '');
   document.body.classList.add('noscroll');
-  requestAnimationFrame(() => requestAnimationFrame(() => moldura.classList.add('open')));
+  // Lê o tamanho para o navegador aplicar o estado inicial e já ligar a animação de entrada.
+  // (Não usa requestAnimationFrame: ele pode ficar parado, por exemplo quando o app volta do segundo plano.)
+  void moldura.offsetHeight;
+  moldura.classList.add('open');
   const fechar = () => pedirFechamento(folha);
   moldura.querySelector('.sheet-bg').addEventListener('click', fechar);
   moldura.querySelector('.sheet-x').addEventListener('click', fechar);

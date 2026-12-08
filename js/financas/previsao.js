@@ -1,47 +1,54 @@
 // O que ainda vai entrar e sair: valores a receber, avisos e a previsão para o fim do mês.
 import { listar } from '../dados/estado.js';
-import { DATA_MAXIMA, hoje, somarDias, fimDoMes, somar, emReais, diaRelativo } from '../utilidades.js';
+import { DATA_MAXIMA, hoje, somarDias, fimDoMes, somar, diaRelativo, formatarData } from '../utilidades.js';
 import { saldos } from './saldos.js';
-import { resumoDoPagamento } from './eventos.js';
+import { resumoDoPagamento, ganhoAtrasado } from './eventos.js';
 import { nomeDaFonte, corDaFonte, atividadeDoEvento } from './fontes.js';
 import { categoriasAtivas } from './distribuicao.js';
 
 /**
- * Tudo o que ainda não foi recebido até a data: o restante dos eventos não cancelados e os ganhos pendentes.
- * origem: 'evento' | 'ganho'.
+ * Tudo o que ainda não foi recebido: o restante das diárias não canceladas e os ganhos "a receber".
+ * Cada item: { origem: 'evento' | 'ganho', id, titulo, data (dia do trabalho), previsto (previsão informada
+ * ou ''), quando (previsto ou, sem previsão, a data), atrasado, valor, fonteId, semDist }.
+ * ate: só os itens cujo "quando" vai até essa data.
  */
 export function aReceber(ate = DATA_MAXIMA) {
   const itens = [];
   for (const evento of listar('events')) {
-    if (evento.status === 'cancelado' || evento.data > ate) continue;
-    const { restante } = resumoDoPagamento(evento);
-    if (restante > 0) itens.push({ origem: 'evento', id: evento.id, titulo: evento.nome, data: evento.data, valor: restante, fonteId: atividadeDoEvento(evento), semDist: false });
+    if (evento.status === 'cancelado') continue;
+    const { restante, atrasado } = resumoDoPagamento(evento);
+    const previsto = evento.previsto || '';
+    if (restante > 0 && (previsto || evento.data) <= ate) itens.push({ origem: 'evento', id: evento.id, titulo: evento.nome, data: evento.data, previsto, quando: previsto || evento.data, atrasado, valor: restante, fonteId: atividadeDoEvento(evento), semDist: false });
   }
   for (const ganho of listar('incomes')) {
-    if (ganho.status === 'pendente' && ganho.data <= ate) itens.push({ origem: 'ganho', id: ganho.id, titulo: ganho.descricao || nomeDaFonte(ganho.sourceId), data: ganho.data, valor: ganho.valor, fonteId: ganho.sourceId, semDist: !!ganho.semDist });
+    if (ganho.status !== 'pendente') continue;
+    const previsto = ganho.previsto || '';
+    if ((previsto || ganho.data) <= ate) itens.push({ origem: 'ganho', id: ganho.id, titulo: ganho.descricao || nomeDaFonte(ganho.sourceId), data: ganho.data, previsto, quando: previsto || ganho.data, atrasado: ganhoAtrasado(ganho), valor: ganho.valor, fonteId: ganho.sourceId, semDist: !!ganho.semDist });
   }
-  return itens.sort((a, b) => a.data.localeCompare(b.data));
+  // Atrasados primeiro; depois pela data
+  return itens.sort((a, b) => (b.atrasado - a.atrasado) || a.quando.localeCompare(b.quando));
 }
 
 /**
- * Avisos da tela inicial, dos mais urgentes aos informativos.
- * tipo: 'danger' | 'warn' | 'info' (também é a classe do CSS). Avisos de cobrança trazem cobrancaId; os outros, link.
+ * Avisos da tela inicial, dos mais urgentes aos informativos. Cada aviso:
+ * { tipo: 'danger' | 'warn' | 'info' (também é a classe do CSS), ordem, titulo, texto, detalhe, valor (centavos ou null) }
+ * e link (endereço) ou cobrancaId (abre a conta para pagar).
+ * Valores a receber sem previsão de recebimento não geram aviso: não estão atrasados.
  */
 export function avisos() {
-  const dataHoje = hoje(), daquiAUmaSemana = somarDias(dataHoje, 7), daquiATresDias = somarDias(dataHoje, 3), lista = [];
+  const dataHoje = hoje(), daquiATresDias = somarDias(dataHoje, 3), lista = [];
   for (const evento of listar('events')) {
     if (evento.status === 'cancelado') continue;
     const resumo = resumoDoPagamento(evento);
-    if (resumo.atrasado) lista.push({ tipo: 'danger', ordem: 0, link: '#/evento/' + evento.id, texto: `Pagamento atrasado: ${evento.nome} — falta ${emReais(resumo.restante)}` });
-    if (evento.status === 'confirmado' && evento.data >= dataHoje && evento.data <= daquiAUmaSemana) lista.push({ tipo: 'info', ordem: 2, link: '#/evento/' + evento.id, texto: `${nomeDaFonte(atividadeDoEvento(evento))} ${diaRelativo(evento.data)}${evento.hora ? ' às ' + evento.hora : ''}: ${evento.nome}` });
+    if (resumo.atrasado) lista.push({ tipo: 'danger', ordem: 0, link: '#/evento/' + evento.id, titulo: 'Pagamento atrasado', texto: evento.nome, detalhe: `Previsto para ${formatarData(evento.previsto)}`, valor: resumo.restante });
   }
   for (const ganho of listar('incomes')) {
-    if (ganho.status === 'pendente' && ganho.data < dataHoje) lista.push({ tipo: 'warn', ordem: 1, link: '#/ganhos', texto: `Recebimento atrasado: ${ganho.descricao || nomeDaFonte(ganho.sourceId)} — ${emReais(ganho.valor)}` });
+    if (ganhoAtrasado(ganho)) lista.push({ tipo: 'danger', ordem: 0, link: '#/ganhos', titulo: 'Pagamento atrasado', texto: ganho.descricao || nomeDaFonte(ganho.sourceId), detalhe: `Previsto para ${formatarData(ganho.previsto)}`, valor: ganho.valor });
   }
   for (const cobranca of listar('bills')) {
     if (cobranca.status !== 'pendente') continue;
-    if (cobranca.venc < dataHoje) lista.push({ tipo: 'danger', ordem: 0, cobrancaId: cobranca.id, contaAtrasada: true, texto: `Conta atrasada: ${cobranca.nome} — ${emReais(cobranca.valor)}` });
-    else if (cobranca.venc <= daquiATresDias) lista.push({ tipo: 'warn', ordem: 1, cobrancaId: cobranca.id, texto: `${cobranca.nome} vence ${diaRelativo(cobranca.venc)} — ${emReais(cobranca.valor)}` });
+    if (cobranca.venc < dataHoje) lista.push({ tipo: 'danger', ordem: 0, cobrancaId: cobranca.id, contaAtrasada: true, titulo: 'Conta atrasada', texto: cobranca.nome, detalhe: `Venceu ${diaRelativo(cobranca.venc)}`, valor: cobranca.valor });
+    else if (cobranca.venc <= daquiATresDias) lista.push({ tipo: 'warn', ordem: 1, cobrancaId: cobranca.id, titulo: 'Conta perto do vencimento', texto: cobranca.nome, detalhe: `Vence ${diaRelativo(cobranca.venc)}`, valor: cobranca.valor });
   }
   return lista.sort((a, b) => a.ordem - b.ordem);
 }

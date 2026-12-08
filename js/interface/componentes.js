@@ -22,12 +22,33 @@ export const opcoesSegmentadas = (nome, opcoes, valor, rotulo = '') =>
     `<label><input type="radio" name="${nome}" value="${opcao}" ${opcao === valor ? 'checked' : ''}><span>${texto}</span></label>`).join('')}</div></div>`;
 /** Interruptor liga/desliga; ao mudar, chama a ação registrada com registrarAcoesDeMudanca */
 export const interruptor = (acao, id, ligado) => `<label class="switch"><input type="checkbox" data-ao-mudar="${acao}" data-id="${escaparHtml(id)}" ${ligado ? 'checked' : ''}><i></i></label>`;
+/**
+ * Escolha de uma opção entre botões grandes ("chips"), mais fácil de tocar que uma lista suspensa.
+ * opcoes: [{ valor, rotulo, cor }]. Fica sem nenhuma marcada se valor não estiver entre as opções.
+ * botaoNovo: texto do botão que cria uma opção nova (o formulário trata o clique em [data-nova-opcao]).
+ */
+export const seletorDeOpcoes = (nome, rotulo, opcoes, valor, botaoNovo = '') =>
+  `<div class="field"><span>${rotulo}</span><div class="chips wrap" data-opcoes="${nome}">${opcoes.map(opcao => opcaoDoSeletor(nome, opcao, String(opcao.valor) === String(valor))).join('')}${botaoNovo ? `<button type="button" class="chip add" data-nova-opcao="${nome}">${icone('adicionar', 15)} ${botaoNovo}</button>` : ''}</div></div>`;
+/** Uma opção do seletorDeOpcoes (também usada para acrescentar a opção recém-criada) */
+export const opcaoDoSeletor = (nome, { valor, rotulo, cor }, marcada) =>
+  `<label class="chip-opcao"><input type="radio" name="${nome}" value="${escaparHtml(valor)}" ${marcada ? 'checked' : ''}><span>${cor ? `<i class="dot" style="background:${cor}"></i>` : ''}${escaparHtml(rotulo)}</span></label>`;
+/** Acrescenta uma opção nova ao seletorDeOpcoes de um formulário e já a deixa marcada */
+export function acrescentarOpcao(formulario, nome, opcao) {
+  const grupo = formulario.querySelector(`[data-opcoes="${nome}"]`);
+  grupo.querySelector('[data-nova-opcao]').insertAdjacentHTML('beforebegin', opcaoDoSeletor(nome, opcao, true));
+  grupo.querySelector(`input[value="${CSS.escape(String(opcao.valor))}"]`).checked = true;
+}
+
 /** Escolha de cor da paleta (campo "cor") */
 export const seletorDeCor = corAtual => `<div class="field"><span>Cor</span><div class="colors">${PALETA.map(cor => `<label><input type="radio" name="cor" value="${cor}" ${cor === corAtual ? 'checked' : ''}><i style="background:${cor}"></i></label>`).join('')}</div></div>`;
 
 // ---------- Blocos visuais ----------
 /** cor: '', 'green', 'red', 'amber' ou 'blue' (classes do CSS) */
 export const etiqueta = (texto, cor = '') => `<span class="badge ${cor}">${escaparHtml(texto)}</span>`;
+/** Situação de um pagamento, sempre com as mesmas palavras e cores em todo o app */
+const SITUACOES = { recebido: ['Recebido', 'green'], parcial: ['Parcial', 'blue'], aReceber: ['A receber', 'amber'], atrasado: ['Atrasado', 'red'] };
+/** situacao: 'recebido' | 'parcial' | 'aReceber' | 'atrasado' */
+export const etiquetaDeSituacao = situacao => etiqueta(...SITUACOES[situacao]);
 export const vazio = texto => `<div class="empty">${escaparHtml(texto)}</div>`;
 /** fracao: de 0 a 1 */
 export const barraDeProgresso = (fracao, cor) => `<div class="progress"><i style="width:${(Math.max(0, Math.min(1, fracao || 0)) * 100).toFixed(1)}%${cor ? ';background:' + cor : ''}"></i></div>`;
@@ -39,6 +60,18 @@ export const cartaoResumo = (rotulo, valor, rodape = '', classe = '', link = '')
 export const barraDoTopo = (titulo, voltarPara, direita = '') =>
   `<div class="top">${voltarPara ? `<a class="icon-btn" href="${voltarPara}" aria-label="Voltar">${icone('voltar')}</a>` : ''}<h1 class="grow">${escaparHtml(titulo)}</h1>${direita}</div>`;
 export const botaoAdicionar = (acao, rotulo = 'Adicionar') => `<button class="btn primary sm" data-acao="${acao}">${icone('adicionar', 16)} ${rotulo}</button>`;
+/** Item de menu: ícone, título, descrição curta e um valor opcional à direita */
+export const itemDeMenu = (link, nomeDoIcone, titulo, descricao, valor = '') => `<a class="row-item menu" href="${link}"><span class="menu-ico">${icone(nomeDoIcone)}</span>
+  <div class="main"><div class="t">${titulo}</div><div class="s">${descricao}</div></div>${valor !== '' ? `<div class="end"><span class="v num">${valor}</span></div>` : ''}<span class="dim">${icone('direita', 18)}</span></a>`;
+
+/**
+ * Linha de um cadastro do usuário (fontes de renda, categorias): toque para editar e setas para mudar a ordem.
+ * acoes: { editar, subir, descer } (nomes de ação); primeiro/ultimo escondem a seta que não faz sentido.
+ */
+export const linhaDeCadastro = ({ id, cor, titulo, detalhe, fim = '', acoes, primeiro, ultimo }) =>
+  `<div class="row-item cadastro"><button class="cadastro-main" data-acao="${acoes.editar}" data-id="${id}"><span class="dot" style="background:${cor}"></span>
+    <span class="main"><span class="t">${escaparHtml(titulo)}</span><span class="s">${detalhe}</span></span>${fim}</button>
+    <span class="ordem"><button class="icon-btn mini" data-acao="${acoes.subir}" data-id="${id}" aria-label="Subir" ${primeiro ? 'disabled' : ''}>${icone('cima', 16)}</button><button class="icon-btn mini" data-acao="${acoes.descer}" data-id="${id}" aria-label="Descer" ${ultimo ? 'disabled' : ''}>${icone('baixo', 16)}</button></span></div>`;
 
 // ---------- Seletor de período (semana / mês / ano) ----------
 const TIPOS_DE_PERIODO = [['semana', 'Semana'], ['mes', 'Mês'], ['ano', 'Ano']];

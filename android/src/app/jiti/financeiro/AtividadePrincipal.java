@@ -1,13 +1,17 @@
 package app.jiti.financeiro;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -16,6 +20,8 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,7 +39,7 @@ import java.util.Map;
  */
 public class AtividadePrincipal extends Activity {
     private static final String ENDERECO = "appassets.androidplatform.net";
-    private static final int PEDIDO_ARQUIVO = 1;
+    private static final int PEDIDO_ARQUIVO = 1, PEDIDO_NOTIFICACOES = 2;
     private static final Map<String, String> TIPOS = new HashMap<>();
     static {
         TIPOS.put("html", "text/html");
@@ -47,6 +53,8 @@ public class AtividadePrincipal extends Activity {
 
     private WebView navegador;
     private ValueCallback<Uri[]> aoEscolherArquivo;
+    /** A permissão de notificação (Android 13+) é pedida no máximo uma vez por abertura do app */
+    private boolean pediuNotificacoes;
 
     @Override
     protected void onCreate(Bundle estado) {
@@ -101,8 +109,35 @@ public class AtividadePrincipal extends Activity {
         });
 
         navegador.addJavascriptInterface(new PonteAndroid(), "JitiAndroid");
-        if (estado != null) navegador.restoreState(estado);
-        else navegador.loadUrl("https://" + ENDERECO + "/index.html#/inicio");
+        String link = linkDoLembrete(getIntent());
+        if (estado != null && link == null) navegador.restoreState(estado);
+        else navegador.loadUrl("https://" + ENDERECO + "/index.html" + (link != null ? link : "#/inicio"));
+    }
+
+    /** Tocou num lembrete com o app já aberto: vai direto para a diária */
+    @Override
+    protected void onNewIntent(Intent intencao) {
+        super.onNewIntent(intencao);
+        setIntent(intencao);
+        String link = linkDoLembrete(intencao);
+        if (link != null && navegador != null) navegador.evaluateJavascript("location.hash = " + JSONObject.quote(link), null);
+    }
+
+    /** Endereço interno (#/evento/…) que veio de um lembrete, se for válido */
+    private static String linkDoLembrete(Intent intencao) {
+        String link = intencao != null ? intencao.getStringExtra(Lembretes.EXTRA_LINK) : null;
+        return link != null && link.matches("#/[A-Za-z0-9/_-]*") ? link : null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int pedido, String[] permissoes, int[] resultados) {
+        super.onRequestPermissionsResult(pedido, permissoes, resultados);
+        // Avisa o app para redesenhar (por exemplo, sumir o aviso de "notificações desligadas")
+        if (pedido == PEDIDO_NOTIFICACOES && navegador != null) navegador.evaluateJavascript("document.dispatchEvent(new Event('visibilitychange'))", null);
+    }
+
+    private boolean precisaPedirNotificacoes() {
+        return Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
     }
 
     /** Lê um arquivo de assets/www e devolve como resposta HTTP. */
@@ -157,8 +192,48 @@ public class AtividadePrincipal extends Activity {
         super.onDestroy();
     }
 
-    /** Funções chamadas pelo JavaScript (window.JitiAndroid) para salvar e compartilhar o backup. */
+    /** Funções chamadas pelo JavaScript (window.JitiAndroid): backup e lembretes das diárias. */
     private class PonteAndroid {
+        /** Recebe a lista de lembretes (JSON) e agenda as notificações. Na primeira vez, pede a permissão (Android 13+). */
+        @JavascriptInterface
+        public void agendarLembretes(String json) {
+            Lembretes.agendar(AtividadePrincipal.this, json);
+            if (json != null && json.length() > 2 && !pediuNotificacoes && precisaPedirNotificacoes()) {
+                pediuNotificacoes = true;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() { requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, PEDIDO_NOTIFICACOES); }
+                });
+            }
+        }
+
+        /** As notificações do app estão liberadas? */
+        @JavascriptInterface
+        public boolean notificacoesPermitidas() {
+            NotificationManager notificacoes = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            return notificacoes.areNotificationsEnabled() && !precisaPedirNotificacoes();
+        }
+
+        /** Abre os ajustes de notificação do app (para liberar os lembretes) */
+        @JavascriptInterface
+        public void abrirAjustesDeNotificacao() {
+            Intent ajustes;
+            if (Build.VERSION.SDK_INT >= 26) {
+                ajustes = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            } else {
+                ajustes = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+            }
+            try { startActivity(ajustes); } catch (Exception semTela) {
+                try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception ignorado) { }
+            }
+        }
+
+        /** Agenda um lembrete de teste para daqui a alguns segundos */
+        @JavascriptInterface
+        public void testarLembrete() {
+            Lembretes.testar(AtividadePrincipal.this);
+        }
+
         /** Salva o backup na pasta Downloads. Devolve onde salvou, ou "" se falhar. */
         @JavascriptInterface
         public String salvarArquivo(String nome, String conteudo) {

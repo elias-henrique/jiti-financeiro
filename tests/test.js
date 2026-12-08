@@ -1,10 +1,13 @@
 // Testes das regras financeiras. Rodar em perfil de navegador LIMPO (usa o mesmo banco do app).
-import { carregar, listar, obter, salvar, substituirTodosOsDados } from '../js/dados/estado.js';
+import { carregar, listar, obter, salvar, substituirTodosOsDados, exportarDados, configuracoes } from '../js/dados/estado.js';
 import {
-  percentualAtivo, resumoDoPagamento, aReceber, saldos, prepararGanho, fluxos, calcularDistribuicao, cobrancasAGerar,
-  despesasEssenciaisPorMes, atividadesPorDiaria, atividadeDoEvento, previsaoDoMes,
+  percentualAtivo, resumoDoPagamento, aReceber, avisos, saldos, prepararGanho, fluxos, calcularDistribuicao, cobrancasAGerar,
+  despesasEssenciaisPorMes, atividadesPorDiaria, atividadeDoEvento, previsaoDoMes, ganhoAtrasado,
+  listarFontes, fontesParaEscolher, nomeDaFonte, usosDaFonte,
+  listarCategoriasDeDespesa, categoriasParaEscolher, nomeDaCategoriaDeDespesa, usosDaCategoria,
+  quandoAcontece, duracao, lembretesDasDiarias, diariasParaConfirmar, contagemDaAgenda, configDosLembretes, proximasDiarias,
 } from '../js/financas/index.js';
-import { lerDinheiro, somarMeses, hoje, somarDias, somar } from '../js/utilidades.js';
+import { lerDinheiro, somarMeses, hoje, somarDias, somar, moverNaOrdem } from '../js/utilidades.js';
 
 const linhas = [];
 let falhas = 0;
@@ -17,6 +20,7 @@ const confere = (nome, obtido, esperado) => {
 const gravar = (tabela, registro) => ({ tabela, gravar: registro });
 const excluir = (tabela, id) => ({ tabela, excluir: id });
 const vencimentosGerados = operacoes => operacoes.filter(operacao => operacao.tabela === 'bills').map(operacao => operacao.gravar);
+const atrasosNosAvisos = () => avisos().filter(aviso => aviso.titulo === 'Pagamento atrasado').map(aviso => aviso.valor);
 
 async function rodar() {
   await carregar();
@@ -31,88 +35,171 @@ async function rodar() {
   confere('lerDinheiro inválido', isNaN(lerDinheiro('abc')), true);
   confere('somarMeses 31/01 → 28/02', somarMeses('2026-01-31', 1), '2026-02-28');
   confere('somarMeses 31/01 +2 → 31/03', somarMeses('2026-01-31', 2), '2026-03-31');
+  const tres = [{ id: 'a', ordem: 0 }, { id: 'b', ordem: 1 }, { id: 'c', ordem: 2 }];
+  confere('moverNaOrdem: subir troca só os dois', moverNaOrdem(tres, 'b', -1).map(item => [item.id, item.ordem]), [['b', 0], ['a', 1]]);
+  confere('moverNaOrdem: o primeiro não sobe', moverNaOrdem(tres, 'a', -1), []);
+  confere('moverNaOrdem: o último não desce', moverNaOrdem(tres, 'c', 1), []);
+  confere('moverNaOrdem: registros antigos sem ordem ganham ordem', moverNaOrdem([{ id: 'a' }, { id: 'b' }], 'a', 1).map(item => [item.id, item.ordem]), [['b', 0], ['a', 1]]);
 
-  // ---- migração de dados antigos (diária global → por atividade) ----
-  await substituirTodosOsDados({ settings: [{ id: 'main', diariaPadrao: 18000 }], sources: [{ id: 'garcom', nome: 'Garçom', tipo: 'garcom' }, { id: 'entregas', nome: 'Entregas', tipo: 'entrega' }] });
-  confere('migração: diária vai para a atividade', [obter('sources', 'garcom').tipo, obter('sources', 'garcom').diaria, obter('sources', 'entregas').tipo], ['diaria', 18000, 'periodico']);
+  // ---- primeiro uso: nada de profissão ou dado pessoal pré-cadastrado ----
+  confere('primeiro uso: nenhuma fonte de renda', listar('sources').length, 0);
+  confere('primeiro uso: nenhuma categoria de despesa', listar('categories').length, 0);
+  confere('primeiro uso: nenhuma separação de ganhos', [listar('allocations').length, percentualAtivo()], [0, 0]);
+  confere('primeiro uso: configurações zeradas', [configuracoes().saldoInicial, configuracoes().metaReserva], [0, 0]);
+
+  // ---- migração de dados antigos (diária global → por fonte) ----
+  await substituirTodosOsDados({ settings: [{ id: 'main', diariaPadrao: 18000 }], sources: [{ id: 'garcom', nome: 'Garçom', tipo: 'garcom' }, { id: 'entregas', nome: 'Entregas', tipo: 'entrega' }], events: [{ id: 'antiga', nome: 'Festa antiga', data: '2025-05-01', diaria: 18000, extras: [], status: 'realizado' }] });
+  confere('migração: diária vai para a fonte', [obter('sources', 'garcom').tipo, obter('sources', 'garcom').diaria, obter('sources', 'entregas').tipo], ['diaria', 18000, 'periodico']);
+  confere('migração: fontes de quem já usa o app são mantidas', listarFontes().map(fonte => fonte.nome), ['Entregas', 'Garçom']);
+  confere('migração: diária antiga sem fonte fica gravada na fonte por diária', obter('events', 'antiga').sourceId, 'garcom');
+  await salvar([gravar('sources', { ...obter('sources', 'garcom'), excluido: true })]);
+  confere('migração: excluir a fonte não muda a fonte da diária antiga', [atividadeDoEvento(obter('events', 'antiga')), nomeDaFonte(atividadeDoEvento(obter('events', 'antiga')))], ['garcom', 'Garçom']);
+
+  // ---- migração: categoria em texto livre → cadastro de categorias ----
+  const despesaAntiga = (id, nome, categoria) => ({ id, nome, valor: 1000, categoria, inicio: '2026-01-10', freq: 'mensal', conta: 'livre', essencial: false, ativo: true, geradoAte: null });
+  await substituirTodosOsDados({
+    expenses: [despesaAntiga('e1', 'Academia', 'Saúde'), despesaAntiga('e2', 'Remédio', ' saúde '), despesaAntiga('e3', 'Cinema', 'Lazer'), despesaAntiga('e4', 'Sem nada', '')],
+    bills: [
+      { id: 'e1_2026-01-10', expenseId: 'e1', nome: 'Academia', valor: 1000, venc: '2026-01-10', status: 'paga', pagoEm: '2026-01-10', pagoValor: 1000, conta: 'livre', categoria: 'Saúde' },
+      { id: 'av1', expenseId: null, nome: 'Feira', valor: 3000, venc: '2026-01-12', status: 'paga', pagoEm: '2026-01-12', pagoValor: 3000, conta: 'livre', categoria: 'Mercado' },
+    ],
+  });
+  const categoriaDe = (tabela, id) => nomeDaCategoriaDeDespesa(obter(tabela, id).categoriaId);
+  confere('migração: uma categoria por nome (sem diferenciar maiúsculas)', listarCategoriasDeDespesa().map(categoria => categoria.nome).sort(), ['Lazer', 'Mercado', 'Saúde']);
+  confere('migração: despesas apontam para a categoria', [categoriaDe('expenses', 'e1'), categoriaDe('expenses', 'e2'), categoriaDe('expenses', 'e3'), obter('expenses', 'e4').categoriaId], ['Saúde', 'Saúde', 'Lazer', null]);
+  confere('migração: cobranças também', [categoriaDe('bills', 'e1_2026-01-10'), categoriaDe('bills', 'av1')], ['Saúde', 'Mercado']);
+  confere('migração: o texto antigo sai do registro', [...listar('expenses'), ...listar('bills')].some(registro => 'categoria' in registro), false);
+  confere('migração: nenhum lançamento perdido', [listar('expenses').length, listar('bills').length, somar(listar('bills'), cobranca => cobranca.pagoValor)], [4, 2, 4000]);
+  const idsDasCategorias = listar('categories').map(categoria => categoria.id).sort();
+  await substituirTodosOsDados(exportarDados());
+  confere('migração: rodar de novo não duplica nada', listar('categories').map(categoria => categoria.id).sort(), idsDasCategorias);
+  await substituirTodosOsDados({ categories: [{ id: 'c1', nome: 'Saúde', cor: '#fff', ordem: 0 }], expenses: [despesaAntiga('e1', 'Academia', 'SAÚDE')] });
+  confere('migração: reaproveita a categoria já cadastrada', [listar('categories').length, obter('expenses', 'e1').categoriaId], [1, 'c1']);
+
+  // ---- excluir categoria ou fonte em uso: some das opções, mas o histórico mantém o nome ----
+  await salvar([gravar('categories', { ...obter('categories', 'c1'), excluido: true })]);
+  confere('categoria excluída some da lista', listarCategoriasDeDespesa().length, 0);
+  confere('categoria excluída mantém o nome nas despesas', nomeDaCategoriaDeDespesa('c1'), 'Saúde');
+  confere('categoria excluída só aparece na despesa que já a usa', [categoriasParaEscolher('c1').length, categoriasParaEscolher(null).length], [1, 0]);
+  confere('usos da categoria', usosDaCategoria('c1'), 1);
+  confere('sem categoria', nomeDaCategoriaDeDespesa(null), 'Sem categoria');
+  await salvar([
+    gravar('sources', { id: 's1', nome: 'Salário', tipo: 'outro', cor: '#fff', ativo: true, ordem: 0 }),
+    gravar('sources', { id: 's2', nome: 'Vendas', tipo: 'outro', cor: '#fff', ativo: false, ordem: 1 }),
+    gravar('sources', { id: 's3', nome: 'Bico antigo', tipo: 'outro', cor: '#fff', ativo: true, ordem: 2, excluido: true }),
+    gravar('incomes', { id: 'g1', sourceId: 's3', valor: 1000, data: dataHoje, status: 'recebido' }),
+  ]);
+  confere('fonte excluída some da lista', listarFontes().map(fonte => fonte.id), ['s1', 's2']);
+  confere('fonte oculta e excluída só aparecem no registro que já as usa', [fontesParaEscolher(null).map(fonte => fonte.id), fontesParaEscolher('s3').map(fonte => fonte.id), fontesParaEscolher('s2').map(fonte => fonte.id)], [['s1'], ['s1', 's3'], ['s1', 's2']]);
+  confere('fonte excluída mantém o nome nos ganhos', [nomeDaFonte('s3'), usosDaFonte('s3')], ['Bico antigo', 1]);
+
+  // ---- cenário: fontes de renda e separação cadastradas pelo próprio usuário ----
   await substituirTodosOsDados({});
+  await salvar([
+    gravar('sources', { id: 'diarias', nome: 'Diárias', tipo: 'diaria', diaria: 15000, cor: '#a78bfa', ativo: true, ordem: 0 }),
+    gravar('sources', { id: 'entregas', nome: 'Entregas', tipo: 'outro', cor: '#60a5fa', ativo: true, ordem: 1 }),
+    gravar('sources', { id: 'outros', nome: 'Outras rendas', tipo: 'outro', cor: '#2dd4bf', ativo: true, ordem: 2 }),
+    gravar('allocations', { id: 'ajuda', nome: 'Ajuda à família', pct: 10, destino: 'separado', cor: '#fbbf24', ativo: true, ordem: 0 }),
+    gravar('allocations', { id: 'reserva', nome: 'Reserva de emergência', pct: 10, destino: 'reserva', cor: '#5ee49a', ativo: true, ordem: 1 }),
+    gravar('allocations', { id: 'invest', nome: 'Investimentos', pct: 5, destino: 'invest', cor: '#60a5fa', ativo: true, ordem: 2 }),
+  ]);
+  confere('separação cadastrada: 25%', percentualAtivo(), 25);
 
-  // ---- configuração inicial ----
-  confere('atividade Garçom com diária R$150', [obter('sources', 'garcom').tipo, obter('sources', 'garcom').diaria], ['diaria', 15000]);
-  confere('distribuição inicial 25%', percentualAtivo(), 25);
-
-  // ---- diária + extras ----
-  const evento = { id: 'ev1', sourceId: 'garcom', nome: 'Casamento', data: somarDias(dataHoje, -2), hora: '19:00', local: 'Salão', diaria: obter('sources', 'garcom').diaria, extras: [{ desc: 'Hora extra', valor: 3000 }, { desc: 'Gorjeta', valor: 2000 }], obs: '', status: 'realizado' };
+  // ---- diária + extras; atraso só com previsão de pagamento vencida ----
+  const evento = { id: 'ev1', sourceId: 'diarias', nome: 'Casamento', data: somarDias(dataHoje, -2), hora: '19:00', local: 'Salão', diaria: 15000, extras: [{ desc: 'Hora extra', valor: 3000 }, { desc: 'Adicional', valor: 2000 }], obs: '', status: 'realizado' };
   await salvar([gravar('events', evento)]);
   confere('total da diária = 200', resumoDoPagamento(evento).total, 20000);
-  confere('diária pendente e atrasada', [resumoDoPagamento(evento).situacao, resumoDoPagamento(evento).atrasado], ['pendente', true]);
+  confere('diária já feita e sem previsão: a receber, não atrasada', [resumoDoPagamento(evento).situacao, resumoDoPagamento(evento).atrasado], ['pendente', false]);
+  confere('sem previsão: nenhum aviso de atraso', atrasosNosAvisos(), []);
+  await salvar([gravar('events', { ...evento, previsto: somarDias(dataHoje, -1) })]);
+  confere('previsão de pagamento já passou: atrasada', resumoDoPagamento(obter('events', 'ev1')).atrasado, true);
+  confere('previsão vencida gera aviso com o valor', atrasosNosAvisos(), [20000]);
+  await salvar([gravar('events', { ...evento, previsto: dataHoje })]);
+  confere('previsão para hoje: ainda não está atrasada', [resumoDoPagamento(obter('events', 'ev1')).atrasado, atrasosNosAvisos()], [false, []]);
+  await salvar([gravar('events', { ...evento, status: 'cancelado', previsto: somarDias(dataHoje, -1) })]);
+  confere('diária cancelada nunca fica atrasada', [resumoDoPagamento(obter('events', 'ev1')).atrasado, aReceber().length], [false, 0]);
+  await salvar([gravar('events', evento)]);
   confere('diária conta como a receber', aReceber().map(item => item.valor), [20000]);
-  confere('saldo não inclui previsto', saldos().livre, 0);
+  confere('saldo não inclui o que ainda vai receber', saldos().livre, 0);
 
   // ---- pagamento parcial ----
-  const parcial = prepararGanho({ id: 'p1', sourceId: 'garcom', eventId: 'ev1', valor: 5000, data: dataHoje, status: 'recebido' });
+  const parcial = prepararGanho({ id: 'p1', sourceId: 'diarias', eventId: 'ev1', valor: 5000, data: dataHoje, status: 'recebido' });
   await salvar([gravar('incomes', parcial)]);
   confere('parcial: situação', resumoDoPagamento(evento).situacao, 'parcial');
   confere('parcial: restante', resumoDoPagamento(evento).restante, 15000);
-  confere('parcial: distribuição 10/10/5%', parcial.dist.map(parte => parte.valor), [500, 500, 250]);
+  confere('parcial: separação 10/10/5%', parcial.dist.map(parte => parte.valor), [500, 500, 250]);
   const saldo = saldos();
-  confere('parcial: saldos', [saldo.livre, saldo.reserva, saldo.invest, saldo['aloc:dizimo']], [3750, 500, 250, 500]);
+  confere('parcial: saldos', [saldo.livre, saldo.reserva, saldo.invest, saldo['aloc:ajuda']], [3750, 500, 250, 500]);
   confere('parcial: a receber só o restante', aReceber().map(item => item.valor), [15000]);
 
   // ---- pagamento final: sem duplicar ----
-  const final = prepararGanho({ id: 'p2', sourceId: 'garcom', eventId: 'ev1', valor: 15000, data: dataHoje, status: 'recebido' });
+  const final = prepararGanho({ id: 'p2', sourceId: 'diarias', eventId: 'ev1', valor: 15000, data: dataHoje, status: 'recebido' });
   await salvar([gravar('incomes', final)]);
-  confere('pago: situação', resumoDoPagamento(evento).situacao, 'pago');
+  confere('recebido: situação', resumoDoPagamento(evento).situacao, 'pago');
   confere('ganhos da diária = total (sem duplicar)', somar(listar('incomes').filter(ganho => ganho.eventId === 'ev1'), ganho => ganho.valor), 20000);
   confere('nada a receber', aReceber().length, 0);
   confere('recebido no mês', fluxos({ inicio: dataHoje, fim: dataHoje }).recebido, 20000);
+  await salvar([gravar('events', { ...evento, previsto: somarDias(dataHoje, -5) })]);
+  confere('recebido não fica atrasado mesmo com previsão antiga', [resumoDoPagamento(obter('events', 'ev1')).atrasado, atrasosNosAvisos()], [false, []]);
+  await salvar([gravar('events', evento)]);
 
   // ---- edição mantém os percentuais da época ----
-  await salvar([gravar('allocations', { ...obter('allocations', 'dizimo'), pct: 20 })]);
+  await salvar([gravar('allocations', { ...obter('allocations', 'ajuda'), pct: 20 })]);
   const finalEditado = prepararGanho({ ...final, valor: 10000 }, final);
   confere('edição usa % da época (10%)', finalEditado.dist[0].pct, 10);
   confere('edição recalcula valores', finalEditado.dist.map(parte => parte.valor), [1000, 1000, 500]);
   const outroGanho = prepararGanho({ id: 'x', sourceId: 'outros', valor: 10000, data: dataHoje, status: 'recebido' });
   confere('novo recebimento usa % atual (20%)', outroGanho.dist[0].valor, 2000);
-  await salvar([gravar('allocations', { ...obter('allocations', 'dizimo'), pct: 10 })]);
+  await salvar([gravar('allocations', { ...obter('allocations', 'ajuda'), pct: 10 })]);
 
-  // ---- pendente não distribui; receber distribui uma vez ----
-  const pendente = prepararGanho({ id: 'pen', sourceId: 'entregas', valor: 40000, data: somarDias(dataHoje, 3), status: 'pendente' });
+  // ---- ganho "a receber": não separa; ao receber, separa uma vez ----
+  const pendente = prepararGanho({ id: 'pen', sourceId: 'entregas', valor: 40000, data: somarDias(dataHoje, -10), status: 'pendente' });
   await salvar([gravar('incomes', pendente)]);
-  confere('pendente sem distribuição', pendente.dist, undefined);
+  confere('a receber: sem separação', pendente.dist, undefined);
+  confere('a receber sem previsão, mesmo antigo: não atrasado', [ganhoAtrasado(pendente), atrasosNosAvisos()], [false, []]);
+  await salvar([gravar('incomes', { ...pendente, previsto: somarDias(dataHoje, -1) })]);
+  confere('a receber com previsão vencida: atrasado e no aviso', [ganhoAtrasado(obter('incomes', 'pen')), atrasosNosAvisos()], [true, [40000]]);
+  await salvar([gravar('events', { id: 'ev9', sourceId: 'diarias', nome: 'Evento futuro', data: somarDias(dataHoje, -20), diaria: 9000, extras: [], status: 'realizado' })]);
+  confere('a receber: atrasados primeiro', aReceber().map(item => item.id), ['pen', 'ev9']);
+  await salvar([excluir('events', 'ev9')]);
   const livreAntes = saldos().livre;
-  const recebido = prepararGanho({ ...pendente, status: 'recebido', data: dataHoje }, pendente);
+  const recebido = prepararGanho({ ...obter('incomes', 'pen'), status: 'recebido', data: dataHoje }, obter('incomes', 'pen'));
+  delete recebido.previsto;
   await salvar([gravar('incomes', recebido)]);
   confere('recebido: +75% no saldo', saldos().livre - livreAntes, 30000);
+  confere('recebido: sai dos atrasos', atrasosNosAvisos(), []);
   const salvoDeNovo = prepararGanho({ ...recebido }, recebido);
-  confere('salvar de novo não recalcula a distribuição', salvoDeNovo.dist === recebido.dist, true);
+  confere('salvar de novo não recalcula a separação', salvoDeNovo.dist === recebido.dist, true);
 
   // ---- arredondamento: nunca passa do valor ----
   await salvar([gravar('allocations', { id: 'a33', nome: 'Teste', pct: 33.33, destino: 'separado', cor: '#fff', ativo: true })]);
-  confere('soma da distribuição ≤ valor', somar(calcularDistribuicao(10001), parte => parte.valor) <= 10001, true);
+  confere('soma da separação ≤ valor', somar(calcularDistribuicao(10001), parte => parte.valor) <= 10001, true);
   await salvar([excluir('allocations', 'a33')]);
 
-  // ---- despesas recorrentes ----
-  const academia = { id: 'acad', nome: 'Academia', valor: 9000, categoria: 'Saúde', inicio: '2026-01-31', freq: 'mensal', conta: 'livre', essencial: true, ativo: true, geradoAte: null };
+  // ---- despesas recorrentes (com categoria cadastrada) ----
+  await salvar([gravar('categories', { id: 'saude', nome: 'Saúde', cor: '#fff', ordem: 0 })]);
+  const academia = { id: 'acad', nome: 'Academia', valor: 9000, categoriaId: 'saude', inicio: '2026-01-31', freq: 'mensal', conta: 'livre', essencial: true, ativo: true, geradoAte: null };
   await salvar([gravar('expenses', academia)]);
   await salvar(cobrancasAGerar('2026-04-30'));
-  confere('mensal: vencimentos com fim de mês', listar('bills').filter(cobranca => cobranca.expenseId === 'acad').map(cobranca => cobranca.venc).sort(), ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
+  const cobrancasDaAcademia = listar('bills').filter(cobranca => cobranca.expenseId === 'acad');
+  confere('mensal: vencimentos com fim de mês', cobrancasDaAcademia.map(cobranca => cobranca.venc).sort(), ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
+  confere('cobranças herdam a categoria', [...new Set(cobrancasDaAcademia.map(cobranca => cobranca.categoriaId))], ['saude']);
   confere('gerar de novo não duplica', cobrancasAGerar('2026-04-30').length, 0);
   await salvar([excluir('bills', 'acad_2026-02-28')]);
   confere('cobrança excluída não volta', cobrancasAGerar('2026-04-30').length, 0);
   confere('próximo mês gera só 1', vencimentosGerados(cobrancasAGerar('2026-05-31')).map(cobranca => cobranca.venc), ['2026-05-31']);
-  const lanche = { id: 'sem', nome: 'Lanche', valor: 1000, categoria: 'Alimentação', inicio: '2026-03-02', freq: 'semanal', conta: 'livre', essencial: false, ativo: true, geradoAte: null };
+  const lanche = { id: 'sem', nome: 'Lanche', valor: 1000, categoriaId: null, inicio: '2026-03-02', freq: 'semanal', conta: 'livre', essencial: false, ativo: true, geradoAte: null };
   await salvar([gravar('expenses', lanche)]);
   confere('semanal', vencimentosGerados(cobrancasAGerar('2026-03-20')).filter(cobranca => cobranca.expenseId === 'sem').map(cobranca => cobranca.venc), ['2026-03-02', '2026-03-09', '2026-03-16']);
   await salvar([excluir('expenses', 'sem')]);
   confere('essenciais por mês', despesasEssenciaisPorMes(), 9000);
 
-  // ---- pagar despesa com valor separado (dízimo) ----
-  const dizimoAntes = saldos()['aloc:dizimo'];
-  const livreAntesDoDizimo = saldos().livre;
-  await salvar([gravar('bills', { id: 'bd', expenseId: 'x', nome: 'Dízimo', valor: 1000, venc: dataHoje, status: 'paga', pagoEm: dataHoje, pagoValor: 1000, conta: 'aloc:dizimo' })]);
-  confere('pagar com separado não mexe no disponível', saldos().livre, livreAntesDoDizimo);
-  confere('pagar com separado desconta do separado', saldos()['aloc:dizimo'], dizimoAntes - 1000);
+  // ---- pagar despesa com valor separado ----
+  const separadoAntes = saldos()['aloc:ajuda'];
+  const livreAntesDoSeparado = saldos().livre;
+  await salvar([gravar('bills', { id: 'bd', expenseId: 'x', nome: 'Ajuda', valor: 1000, venc: dataHoje, status: 'paga', pagoEm: dataHoje, pagoValor: 1000, conta: 'aloc:ajuda' })]);
+  confere('pagar com separado não mexe no disponível', saldos().livre, livreAntesDoSeparado);
+  confere('pagar com separado desconta do separado', saldos()['aloc:ajuda'], separadoAntes - 1000);
   await salvar([excluir('bills', 'bd')]);
 
   // ---- movimentações ----
@@ -128,20 +215,49 @@ async function rodar() {
   confere('excluir pagamento volta a parcial', resumoDoPagamento(evento).situacao, 'parcial');
   confere('excluir pagamento desconta 75% do disponível', antesDeExcluir.livre - saldos().livre, 3750);
 
-  // ---- várias atividades por diária ----
-  await salvar([gravar('sources', { id: 'diarista', nome: 'Diarista', tipo: 'diaria', diaria: 12000, cor: '#fff', ativo: true })]);
-  confere('várias atividades por diária', atividadesPorDiaria().map(fonte => fonte.nome), ['Garçom', 'Diarista']);
-  confere('diária antiga sem atividade usa a primeira', atividadeDoEvento({ id: 'z' }), 'garcom');
+  // ---- várias fontes por diária ----
+  await salvar([gravar('sources', { id: 'diarista', nome: 'Diarista', tipo: 'diaria', diaria: 12000, cor: '#fff', ativo: true, ordem: 3 })]);
+  confere('várias fontes por diária', atividadesPorDiaria().map(fonte => fonte.nome), ['Diárias', 'Diarista']);
+  confere('diária antiga sem fonte usa a primeira', atividadeDoEvento({ id: 'z' }), 'diarias');
   await salvar([gravar('events', { id: 'ev3', sourceId: 'diarista', nome: 'Faxina', data: dataHoje, diaria: 12000, extras: [], status: 'confirmado' })]);
-  confere('a receber pela atividade certa', aReceber().find(item => item.id === 'ev3').fonteId, 'diarista');
+  confere('a receber pela fonte certa', aReceber().find(item => item.id === 'ev3').fonteId, 'diarista');
   await salvar([excluir('events', 'ev3')]);
 
   // ---- previsão ----
   await salvar([gravar('events', { id: 'ev2', nome: 'Aniversário', data: dataHoje, diaria: 15000, extras: [], status: 'confirmado' })]);
   const previsao = previsaoDoMes();
-  confere('previsão: agrupada por atividade', previsao.porFonte.find(grupo => grupo.rotulo === 'Garçom').valor, 5000 + 15000);
+  confere('previsão: agrupada por fonte', previsao.porFonte.find(grupo => grupo.rotulo === 'Diárias').valor, 5000 + 15000);
   confere('previsão: estimado = saldo + previsto − separação − despesas', previsao.estimado, previsao.saldo + previsao.previsto - previsao.separacao - previsao.despesasDoSaldo);
   confere('previsão não altera o saldo', saldos().livre, previsao.saldo);
+
+  // ---- agenda: quando cada diária acontece (com um "agora" fixo: terça, 08/12/2026, 17:00) ----
+  const agora = new Date(2026, 11, 8, 17, 0);
+  const em = (data, hora = '') => quandoAcontece({ data, hora }, agora);
+  confere('duração: minutos e horas', [duracao(40), duracao(120), duracao(135)], ['40 min', '2 h', '2 h 15 min']);
+  confere('hoje, começa em até 3 h: em breve', [em('2026-12-08', '19:00').fase, em('2026-12-08', '19:00').curto, em('2026-12-08', '19:00').texto], ['emBreve', 'em 2 h', 'Hoje às 19:00 · daqui a 2 h']);
+  confere('hoje, o horário já chegou: começou', [em('2026-12-08', '16:30').fase, em('2026-12-08', '16:30').grupo], ['comecou', 'hoje']);
+  confere('hoje, mais tarde', [em('2026-12-08', '22:00').fase, em('2026-12-08', '22:00').curto], ['hoje', 'hoje 22:00']);
+  confere('hoje, sem horário', [em('2026-12-08').fase, em('2026-12-08').texto], ['hoje', 'Hoje']);
+  confere('amanhã', [em('2026-12-09', '08:00').fase, em('2026-12-09', '08:00').texto, em('2026-12-09', '08:00').curto], ['amanha', 'Amanhã às 08:00', 'amanhã 08:00']);
+  confere('nos próximos 7 dias', [em('2026-12-11', '19:00').grupo, em('2026-12-11', '19:00').texto], ['semana', 'Sexta, 11/12 às 19:00 · em 3 dias']);
+  confere('mais adiante', [em('2026-12-20').grupo, em('2026-12-20').curto], ['depois', '20/12']);
+  confere('já passou', [em('2026-12-07', '19:00').fase, em('2026-12-07', '19:00').texto], ['passou', 'Foi ontem às 19:00']);
+
+  const diaria = (id, data, hora, status = 'confirmado') => ({ id, sourceId: 'f1', nome: id, data, hora, local: id === 'e1' ? 'Salão' : '', diaria: 15000, extras: [], status });
+  await substituirTodosOsDados({
+    sources: [{ id: 'f1', nome: 'Eventos', tipo: 'diaria', diaria: 15000, cor: '#fff', ativo: true, ordem: 0 }],
+    events: [diaria('e1', '2026-12-08', '20:00'), diaria('e2', '2026-12-09', '08:00'), diaria('e3', '2026-12-10', ''), diaria('e4', '2026-12-09', '10:00', 'cancelado'),
+      diaria('e5', '2026-12-09', '12:00', 'realizado'), diaria('e6', '2027-03-01', '10:00'), diaria('e7', '2026-12-05', '19:00'), diaria('e8', '2026-12-06', '19:00', 'realizado')],
+  });
+  confere('lembretes: ligados por padrão, 2 h antes e na véspera', configDosLembretes(), { ativo: true, antes: 120, vespera: true });
+  const lembretes = lembretesDasDiarias({ antes: 120, vespera: true }, agora);
+  confere('lembretes: só diárias confirmadas, horários futuros, em ordem', lembretes.map(lembrete => lembrete.titulo), ['Daqui a 2 h: e1', 'Amanhã: e2', 'Daqui a 2 h: e2', 'Amanhã: e3', 'Hoje: e3']);
+  confere('lembretes: horários (2 h antes, véspera 19h, sem horário às 7h)', lembretes.map(lembrete => new Date(lembrete.quando).toLocaleString('pt-BR').slice(0, 17)), ['08/12/2026, 18:00', '08/12/2026, 19:00', '09/12/2026, 06:00', '09/12/2026, 19:00', '10/12/2026, 07:00']);
+  confere('lembrete: texto e link para a diária', [lembretes[0].texto, lembretes[0].link], ['Eventos · às 20:00 · Salão · R$ 150,00', '#/evento/e1']);
+  confere('lembretes sem a véspera', lembretesDasDiarias({ antes: 60, vespera: false }, agora).map(lembrete => lembrete.titulo), ['Daqui a 1 h: e1', 'Daqui a 1 h: e2', 'Hoje: e3']);
+  confere('próximas diárias: sem canceladas e sem as que passaram', proximasDiarias(agora).map(evento => evento.id), ['e1', 'e2', 'e5', 'e3', 'e6']);
+  confere('diárias que passaram e falta confirmar', diariasParaConfirmar(agora).map(evento => evento.id), ['e7']);
+  confere('contagem para a aba Agenda', contagemDaAgenda(agora), { hoje: 1, amanha: 2 });
 
   linhas.push('', falhas ? `${falhas} FALHA(S)` : 'TODOS OS TESTES PASSARAM');
   document.getElementById('out').innerHTML = linhas.map(linha => `<span class="${linha.startsWith('FAIL') ? 'fail' : 'ok'}">${linha}</span>`).join('\n');

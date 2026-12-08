@@ -37,13 +37,14 @@ VERSAO_NOME="${VERSAO:-1.0.$(date +%Y%m%d.%H%M)}"  # para uma release: VERSAO=1.
 echo "1/6 Copiando o app web"
 rm -rf "$SAIDA"
 mkdir -p "$SAIDA/assets/www" "$SAIDA/res" "$SAIDA/classes" "$SAIDA/dex"
-cp -r "$RAIZ/index.html" "$RAIZ/manifest.webmanifest" "$RAIZ/css" "$RAIZ/js" "$RAIZ/icons" "$SAIDA/assets/www/"
+cp -r "$RAIZ/index.html" "$RAIZ/manifest.webmanifest" "$RAIZ/css" "$RAIZ/js" "$SAIDA/assets/www/"
+# Logo e ícones usados pelo app
+mkdir -p "$SAIDA/assets/www/icons"
+cp "$RAIZ/icons/jiti-financeiro-logo.png" "$RAIZ/icons/jiti-financeiro-favicon.svg" "$RAIZ/icons/jiti-financeiro-icon-192.png"   "$RAIZ/icons/jiti-financeiro-icon-512.png" "$RAIZ/icons/jiti-financeiro-icon-maskable.png" "$SAIDA/assets/www/icons/"
 
 echo "2/6 Recursos (ícones e tema)"
+# Inclui os ícones do launcher (res/mipmap-xxxhdpi), feitos a partir do mesmo desenho de icons/
 cp -r "$AND/res/." "$SAIDA/res/"
-mkdir -p "$SAIDA/res/mipmap-xxxhdpi"
-cp "$RAIZ/icons/icon-192.png" "$SAIDA/res/mipmap-xxxhdpi/ic_launcher.png"
-cp "$RAIZ/icons/icon-maskable-512.png" "$SAIDA/res/mipmap-xxxhdpi/ic_launcher_frente.png"
 "$BT/aapt2" compile --dir "$SAIDA/res" -o "$SAIDA/recursos.zip"
 "$BT/aapt2" link -I "$ANDROID_JAR" --manifest "$AND/AndroidManifest.xml" -A "$SAIDA/assets" \
   --min-sdk-version 24 --target-sdk-version 34 --version-code "$VERSAO_CODIGO" --version-name "$VERSAO_NOME" \

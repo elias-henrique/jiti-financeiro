@@ -1,11 +1,11 @@
-// Distribuição automática: cada valor recebido é dividido entre categorias (dízimo, reserva, investimentos…)
+// Distribuição automática: cada valor recebido é dividido entre categorias criadas pelo usuário (reserva, investimentos, doações…)
 // por percentual. A divisão é calculada UMA vez, quando o dinheiro é recebido, e fica gravada no próprio ganho
 // (campo dist), com os percentuais da época.
 import { listar, obter, configuracoes } from '../dados/estado.js';
 import { somar, arredondar2, compararPorOrdemENome } from '../utilidades.js';
 import { COR } from '../cores.js';
 
-export const DESTINOS = { separado: 'Separar (ex.: dízimo, ajuda)', reserva: 'Reserva de emergência', invest: 'Investimentos' };
+export const DESTINOS = { separado: 'Guardar separado (ex.: doações, ajuda à família)', reserva: 'Reserva de emergência', invest: 'Investimentos' };
 
 export const categoriasDeDistribuicao = () => listar('allocations').sort(compararPorOrdemENome);
 export const categoriasAtivas = () => categoriasDeDistribuicao().filter(categoria => categoria.ativo && categoria.pct > 0);

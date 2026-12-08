@@ -1,14 +1,14 @@
 // Estado em memória: um espelho das tabelas do banco. A leitura é síncrona e rápida;
 // toda gravação passa por salvar(), que atualiza a memória e o banco juntos e avisa quem desenha a tela.
 import * as banco from './banco.js';
-import { gerarId } from '../utilidades.js';
-import { COR } from '../cores.js';
+import { gerarId, compararPorOrdemENome } from '../utilidades.js';
+import { PALETA } from '../cores.js';
 
 export const TABELAS = banco.TABELAS;
 /** id do registro único da tabela settings */
 const ID_DAS_CONFIGURACOES = 'main';
-/** Diária padrão da primeira atividade (R$ 150,00) */
-const DIARIA_PADRAO_INICIAL = 15000;
+/** Diária padrão usada só ao converter dados de versões antigas, que tinham uma diária geral de R$ 150,00 */
+const DIARIA_PADRAO_ANTIGA = 15000;
 
 const tabelas = {};   // nome da tabela → Map(id → registro)
 const ouvintes = [];
@@ -74,31 +74,66 @@ export async function substituirTodosOsDados(dados) {
   avisarOuvintes();
 }
 
-/** Configuração da primeira abertura: só parâmetros, nenhum lançamento. */
+/**
+ * Configuração da primeira abertura: só os parâmetros zerados. Nenhuma fonte de renda, categoria ou
+ * distribuição vem pronta: cada pessoa cadastra as suas, de acordo com a própria realidade.
+ */
 async function configurarPrimeiroUso() {
   const agora = new Date().toISOString();
   await salvar([
     { tabela: 'settings', gravar: { id: ID_DAS_CONFIGURACOES, saldoInicial: 0, metaReserva: 0, metaInvestMensal: 0, investPadraoId: null, lastBackup: null, createdAt: agora } },
-    { tabela: 'sources', gravar: { id: 'garcom', nome: 'Garçom', tipo: 'diaria', diaria: DIARIA_PADRAO_INICIAL, cor: COR.violeta, ativo: true, ordem: 0 } },
-    { tabela: 'sources', gravar: { id: 'entregas', nome: 'Entregas', tipo: 'periodico', cor: COR.azul, ativo: true, ordem: 1 } },
-    { tabela: 'sources', gravar: { id: 'outros', nome: 'Outras rendas', tipo: 'outro', cor: COR.turquesa, ativo: true, ordem: 2 } },
-    { tabela: 'allocations', gravar: { id: 'dizimo', nome: 'Dízimo', pct: 10, destino: 'separado', cor: COR.ambar, ativo: true, ordem: 0 } },
-    { tabela: 'allocations', gravar: { id: 'reserva', nome: 'Reserva de emergência', pct: 10, destino: 'reserva', cor: COR.verde, ativo: true, ordem: 1 } },
-    { tabela: 'allocations', gravar: { id: 'invest', nome: 'Investimentos', pct: 5, destino: 'invest', cor: COR.azul, ativo: true, ordem: 2 } },
-  ], 'Aplicativo configurado (atividade Garçom com diária de R$ 150,00, fontes e distribuição iniciais)');
+  ], 'Aplicativo configurado');
 }
 
 /**
- * Atualiza dados de versões anteriores (também ao restaurar backups antigos):
- * a diária padrão deixou de ser uma configuração geral e passou a ser de cada atividade.
+ * Atualiza dados de versões anteriores (também ao restaurar backups antigos). Pode rodar várias vezes:
+ * só mexe no que ainda está no formato antigo, e nunca apaga informação.
+ * - A diária padrão deixou de ser uma configuração geral e passou a ser de cada fonte "por diária".
+ * - Diárias antigas sem fonte de renda (sourceId) eram mostradas na primeira fonte por diária; agora
+ *   essa fonte fica gravada nelas, para que excluir ou reordenar fontes nunca mude a fonte de uma diária.
+ * - As categorias de despesa eram texto livre em cada despesa (campo categoria); agora são um cadastro
+ *   próprio (tabela categories) e as despesas e cobranças guardam o categoriaId.
  */
 async function atualizarDadosAntigos() {
-  const operacoes = [];
-  const diariaPadraoAntiga = configuracoes()?.diariaPadrao ?? DIARIA_PADRAO_INICIAL;
-  for (const fonte of listar('sources')) {
-    if (fonte.tipo === 'garcom') operacoes.push({ tabela: 'sources', gravar: { ...fonte, tipo: 'diaria', diaria: fonte.diaria ?? diariaPadraoAntiga } });
-    else if (fonte.tipo === 'entrega') operacoes.push({ tabela: 'sources', gravar: { ...fonte, tipo: 'periodico' } });
-    else if (fonte.tipo === 'diaria' && fonte.diaria == null) operacoes.push({ tabela: 'sources', gravar: { ...fonte, diaria: diariaPadraoAntiga } });
+  const operacoes = [], mudancas = [];
+  const diariaPadraoAntiga = configuracoes()?.diariaPadrao ?? DIARIA_PADRAO_ANTIGA;
+  const fontes = listar('sources').map(fonte => {
+    let atualizada = fonte;
+    if (fonte.tipo === 'garcom') atualizada = { ...fonte, tipo: 'diaria', diaria: fonte.diaria ?? diariaPadraoAntiga };
+    else if (fonte.tipo === 'entrega') atualizada = { ...fonte, tipo: 'periodico' };
+    else if (fonte.tipo === 'diaria' && fonte.diaria == null) atualizada = { ...fonte, diaria: diariaPadraoAntiga };
+    if (atualizada !== fonte) operacoes.push({ tabela: 'sources', gravar: atualizada });
+    return atualizada;
+  });
+  if (operacoes.length) mudancas.push('a diária padrão agora é definida em cada fonte de renda');
+
+  // Diárias sem fonte: grava a fonte em que elas já apareciam (a primeira fonte por diária)
+  const primeiraFontePorDiaria = fontes.filter(fonte => fonte.tipo === 'diaria' && !fonte.excluido).sort(compararPorOrdemENome)[0];
+  const diariasSemFonte = primeiraFontePorDiaria ? listar('events').filter(evento => !evento.sourceId) : [];
+  for (const evento of diariasSemFonte) operacoes.push({ tabela: 'events', gravar: { ...evento, sourceId: primeiraFontePorDiaria.id } });
+  if (diariasSemFonte.length) mudancas.push(`${diariasSemFonte.length === 1 ? '1 diária antiga ligada' : `${diariasSemFonte.length} diárias antigas ligadas`} a ${primeiraFontePorDiaria.nome}`);
+
+  // Categorias de despesa: o mesmo nome (sem diferenciar maiúsculas) vira uma única categoria
+  const categoriasPorNome = new Map(listar('categories').map(categoria => [categoria.nome.trim().toLowerCase(), categoria]));
+  let criadas = 0;
+  const idDaCategoria = nome => {
+    const chave = nome.trim().toLowerCase();
+    if (!categoriasPorNome.has(chave)) {
+      const categoria = { id: gerarId(), nome: nome.trim(), cor: PALETA[categoriasPorNome.size % PALETA.length], ordem: categoriasPorNome.size, createdAt: new Date().toISOString() };
+      categoriasPorNome.set(chave, categoria);
+      operacoes.push({ tabela: 'categories', gravar: categoria });
+      criadas++;
+    }
+    return categoriasPorNome.get(chave).id;
+  };
+  for (const tabela of ['expenses', 'bills']) {
+    for (const registro of listar(tabela)) {
+      if (!('categoria' in registro)) continue;
+      const { categoria, ...semTexto } = registro;
+      const categoriaId = semTexto.categoriaId ?? (typeof categoria === 'string' && categoria.trim() ? idDaCategoria(categoria) : null);
+      operacoes.push({ tabela, gravar: { ...semTexto, categoriaId } });
+    }
   }
-  if (operacoes.length) await salvar(operacoes, 'Dados atualizados: diária padrão agora é definida por atividade');
+  if (criadas) mudancas.push(`${criadas === 1 ? '1 categoria de despesa agora faz' : `${criadas} categorias de despesa agora fazem`} parte de "Minhas categorias de despesas"`);
+  if (operacoes.length) await salvar(operacoes, 'Dados atualizados: ' + (mudancas.join('; ') || 'formato das despesas'));
 }

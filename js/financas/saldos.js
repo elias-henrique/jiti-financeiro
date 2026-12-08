@@ -2,7 +2,7 @@
 //   livre      → saldo disponível para uso
 //   reserva    → reserva de emergência
 //   invest     → investimentos
-//   aloc:<id>  → valor separado de uma categoria de distribuição (ex.: dízimo)
+//   aloc:<id>  → valor separado de uma categoria de distribuição (ex.: doações)
 //   ext        → fora do app (entradas externas e gastos diretos)
 //
 // Os saldos são sempre CALCULADOS a partir de: ganhos recebidos (com a distribuição gravada),
@@ -12,6 +12,7 @@ import { DATA_MAXIMA, dentroDoPeriodo, somar } from '../utilidades.js';
 import { COR } from '../cores.js';
 import { categoriasDeDistribuicao, contaDaParte, corDaCategoria } from './distribuicao.js';
 import { nomeDaFonte, corDaFonte } from './fontes.js';
+import { nomeDaCategoriaDeDespesa } from './categorias.js';
 
 export const ROTULOS_DE_MOVIMENTACAO = {
   'res-dep': 'Depósito na reserva', 'res-ret': 'Retirada da reserva',
@@ -132,9 +133,9 @@ export function extrato(p) {
   }
   for (const cobranca of listar('bills')) {
     if (cobranca.status !== 'paga' || !dentroDoPeriodo(cobranca.pagoEm, p)) continue;
-    const categoria = cobranca.categoria || 'Sem categoria';
+    const categoria = nomeDaCategoriaDeDespesa(cobranca.categoriaId);
     const pagaComOutraConta = (cobranca.conta || 'livre') !== 'livre';
-    itens.push({ data: cobranca.pagoEm, tipo: 'saida', valor: -cobranca.pagoValor, titulo: cobranca.nome, detalhe: categoria + (pagaComOutraConta ? ' · ' + nomeDaConta(cobranca.conta) : ''), filtro: 'categoria:' + (cobranca.categoria || ''), rotuloDoFiltro: categoria, cor: COR.vermelho, cobrancaId: cobranca.id });
+    itens.push({ data: cobranca.pagoEm, tipo: 'saida', valor: -cobranca.pagoValor, titulo: cobranca.nome, detalhe: categoria + (pagaComOutraConta ? ' · ' + nomeDaConta(cobranca.conta) : ''), filtro: 'categoria:' + (cobranca.categoriaId || ''), rotuloDoFiltro: categoria, cor: COR.vermelho, cobrancaId: cobranca.id });
   }
   for (const movimentacao of listar('moves')) {
     if (!dentroDoPeriodo(movimentacao.data, p)) continue;

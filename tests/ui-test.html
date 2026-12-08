@@ -9,7 +9,12 @@
 // Dirige o app real: clica, preenche e envia formulários, e confere o resultado no banco.
 const linhas = [], quadro = document.getElementById('app');
 let falhas = 0;
-const confere = (nome, condicao, detalhe = '') => { if (!condicao) falhas++; linhas.push(`${condicao ? 'OK  ' : 'FAIL'} ${nome}${condicao ? '' : ' ' + detalhe}`); };
+const confere = (nome, condicao, detalhe = '') => {
+  if (!condicao) falhas++;
+  linhas.push(`${condicao ? 'OK  ' : 'FAIL'} ${nome}${condicao ? '' : ' ' + detalhe}`);
+  // Progresso parcial, para saber onde o teste parou se ele travar (ignorado em servidores comuns)
+  fetch('/__ui_parcial', { method: 'POST', body: linhas.join('\n') }).catch(() => {});
+};
 const esperar = ms => new Promise(resolver => setTimeout(resolver, ms));
 const janela = () => quadro.contentWindow, documento = () => quadro.contentDocument;
 /** Repete até a função devolver algo verdadeiro (ou o tempo acabar) */
@@ -19,9 +24,21 @@ async function aguardar(funcao, ms = 3000) {
   return null;
 }
 const $ = seletor => documento().querySelector(seletor), $$ = seletor => [...documento().querySelectorAll(seletor)];
-const folhaDoTopo = () => aguardar(() => { const abertas = $$('.sheet-wrap.open'); return abertas[abertas.length - 1]; });
+const eventosDoHistorico = [];
+const espionarHistorico = () => { if (janela().__espiado) return; janela().__espiado = true; for (const tipo of ['popstate', 'hashchange']) janela().addEventListener(tipo, () => eventosDoHistorico.push(`${Math.round(performance.now())} ${tipo} ${janela().location.hash} ${JSON.stringify(janela().history.state)}`)); };
+const folhaDoTopo = async () => {
+  const t = Math.round(performance.now());
+  const folha = await aguardar(() => { const abertas = $$('.sheet-wrap.open'); return abertas[abertas.length - 1]; });
+  if (!folha) throw new Error(`folha não abriu (pedida em ${t} ms, agora ${Math.round(performance.now())} ms) folhas=${$$('.sheet-wrap').map(f => f.className).join('|')} estado=${JSON.stringify(janela().history.state)} eventos: ${eventosDoHistorico.slice(-8).join(' ; ')}`);
+  return folha;
+};
 const folhaCom = texto => aguardar(() => { const abertas = $$('.sheet-wrap.open'); const topo = abertas[abertas.length - 1]; return topo?.textContent.includes(texto) && topo; });
-const irPara = async endereco => { janela().location.hash = endereco; await esperar(150); };
+/** Navega e espera a tela parar de ser redesenhada (algumas telas gravam algo ao abrir e se redesenham) */
+const irPara = async endereco => {
+  janela().location.hash = endereco;
+  let anterior = null, iguais = 0;
+  for (let i = 0; i < 25 && iguais < 3; i++) { await esperar(80); const atual = $('#view').firstElementChild; iguais = atual && atual === anterior ? iguais + 1 : 0; anterior = atual; }
+};
 const preencher = (raiz, nome, valor) => {
   const campo = raiz.querySelector(`[name="${nome}"]`);
   campo.value = valor;
@@ -34,21 +51,52 @@ const folhasFechadas = async () => { await aguardar(() => !$$('.sheet-wrap').len
 const texto = elemento => elemento.textContent.replace(/\u00a0/g, ' ');
 const textoDoAviso = () => $('#toast').textContent;
 
-async function rodar() {
-  quadro.src = '../index.html#/agenda';
-  await aguardar(() => documento()?.querySelector('[data-acao="agenda-nova-diaria"]'), 6000);
-  const botaoNovaDiaria = () => $('[data-acao="agenda-nova-diaria"]');
-  confere('app carregou', !!botaoNovaDiaria());
-  confere('botão da agenda diz "Diária" (sem "Festa")', botaoNovaDiaria().textContent.includes('Diária') && !/festa|trabalho/i.test($('#view').textContent), botaoNovaDiaria().textContent);
+/** Marca uma opção de um seletor de opções (chips) pelo texto */
+const escolherOpcao = (raiz, nome, rotulo) => {
+  const opcao = [...raiz.querySelectorAll(`[data-opcoes="${nome}"] .chip-opcao`)].find(chip => chip.textContent.trim() === rotulo);
+  opcao.querySelector('input').click();
+  return opcao;
+};
+/** Cria uma fonte de renda pela tela "Minhas fontes de renda" */
+async function criarFonte(nome, valorDaDiaria) {
+  await irPara('#/fontes');
+  $('[data-acao="fonte-nova"]').click();
+  const folha = await folhaDoTopo();
+  preencher(folha, 'nome', nome);
+  if (valorDaDiaria) { folha.querySelector('[name=porDiaria]').click(); preencher(folha, 'diaria', valorDaDiaria); }
+  enviar(folha);
+  await folhasFechadas();
+}
 
-  // 1. Nova diária com a diária padrão + extras
+async function rodar() {
+  quadro.src = '../index.html#/inicio';
+  await aguardar(() => documento()?.querySelector('#view .top, #view h1'), 6000);
+  espionarHistorico();
+
+  // 0. Primeiro uso: nada pré-cadastrado, e o app mostra os primeiros passos
+  const estado0 = await import('../js/dados/estado.js');
+  await estado0.carregar();
+  confere('primeiro uso: nenhuma fonte, categoria ou separação', !estado0.listar('sources').length && !estado0.listar('categories').length && !estado0.listar('allocations').length);
+  confere('início mostra os primeiros passos', await aguardar(() => $('#view').textContent.includes('Primeiros passos') && $('#view').textContent.includes('Cadastre suas fontes de renda')));
+  confere('sem nomes de profissão no app', !/garçom|dízimo|academia|casa da mãe/i.test($('#view').textContent));
+
+  // 1. Diária sem fonte cadastrada: o app pede a fonte primeiro e depois segue para a diária
+  await irPara('#/agenda');
+  const botaoNovaDiaria = () => $('[data-acao="agenda-nova-diaria"]');
+  confere('botão da agenda diz "Diária" (sem "Festa")', botaoNovaDiaria().textContent.includes('Diária') && !/festa/i.test($('#view').textContent), botaoNovaDiaria().textContent);
   botaoNovaDiaria().click();
-  let folha = await folhaDoTopo();
-  confere('formulário "Nova diária" abriu', !!folha && folha.textContent.includes('Nova diária'));
-  confere('diária padrão preenchida (150,00)', folha.querySelector('[name=diaria]').value === '150,00', folha.querySelector('[name=diaria]').value);
+  let folha = await folhaCom('Nova fonte de renda');
+  confere('sem fonte por diária: abre o cadastro da fonte', !!folha);
+  confere('cadastro da fonte já vem marcado "por diária"', folha.querySelector('[name=porDiaria]').checked && !folha.querySelector('#fonte-diaria').hidden);
+  preencher(folha, 'nome', 'Eventos');
+  preencher(folha, 'diaria', '150');
+  enviar(folha);
+  folha = await folhaCom('Nova diária');
+  confere('depois de salvar a fonte, segue para a diária', !!folha);
+  confere('diária padrão da fonte preenchida (150,00)', folha.querySelector('[name=diaria]').value === '150,00', folha.querySelector('[name=diaria]').value);
   preencher(folha, 'nome', 'Casamento Teste');
   folha.querySelector('[data-extra-adicionar="Hora extra"]').click();
-  folha.querySelector('[data-extra-adicionar="Gorjeta"]').click();
+  folha.querySelector('[data-extra-adicionar="Adicional"]').click();
   const valoresExtras = folha.querySelectorAll('[name=extraValor]');
   valoresExtras[0].value = '30'; valoresExtras[1].value = '20'; valoresExtras[1].dispatchEvent(new Event('input', { bubbles: true }));
   confere('total calculado R$ 200,00', folha.querySelector('#evento-total').textContent.replace(/\s/g, ' ') === 'R$ 200,00', folha.querySelector('#evento-total').textContent);
@@ -56,33 +104,65 @@ async function rodar() {
   await folhasFechadas();
   const linhaDoEvento = await aguardar(() => $$('a.row-item').find(link => link.textContent.includes('Casamento Teste')));
   confere('diária aparece na agenda', !!linhaDoEvento);
+  confere('sem previsão de pagamento: "A receber", nunca "Atrasado"', linhaDoEvento && texto(linhaDoEvento).includes('A receber') && !texto(linhaDoEvento).includes('Atrasad'), linhaDoEvento && texto(linhaDoEvento));
   const idDoEvento = linhaDoEvento.getAttribute('href').split('/').pop();
 
-  // 1b. Nova atividade com diária própria, e uma diária usando ela
+  // 1b. Segunda fonte por diária, cadastrada em Minhas configurações > Minhas fontes de renda
   await irPara('#/configuracoes');
-  $('[data-acao="fonte-nova"][data-tipo="diaria"]').click();
+  confere('Minhas configurações reúne fontes, categorias e separação', ['Minhas fontes de renda', 'Minhas categorias de despesas', 'Separar parte dos ganhos'].every(item => $('#view').textContent.includes(item)));
+  await criarFonte('Diarista', '120');
+  confere('fonte aparece em Minhas fontes de renda', texto($('#view')).includes('Diarista') && texto($('#view')).includes('R$ 120,00'));
+  $('[data-acao="fonte-nova"]').click();
   folha = await folhaDoTopo();
-  confere('formulário de atividade já vem como "por diária"', folha.querySelector('[name=tipo]').value === 'diaria');
-  preencher(folha, 'nome', 'Diarista');
-  preencher(folha, 'diaria', '120');
+  preencher(folha, 'nome', 'diarista');
   enviar(folha);
+  await esperar(200);
+  confere('não deixa cadastrar fonte com nome repetido', textoDoAviso().includes('já tem'), textoDoAviso());
+  folha.querySelector('.sheet-x').click();
   await folhasFechadas();
-  confere('atividade aparece nas configurações', texto($('#view')).includes('Diarista') && texto($('#view')).includes('R$ 120,00'));
   await irPara('#/agenda');
   botaoNovaDiaria().click();
   folha = await folhaDoTopo();
-  confere('formulário pede a atividade', !!folha.querySelector('select[name=sourceId]'));
-  preencher(folha, 'sourceId', 'garcom');
-  confere('diária do Garçom (150,00)', folha.querySelector('[name=diaria]').value === '150,00', folha.querySelector('[name=diaria]').value);
+  confere('formulário pede a fonte de renda', !!folha.querySelector('select[name=sourceId]'));
   const idDaDiarista = [...folha.querySelectorAll('[name=sourceId] option')].find(opcao => opcao.textContent.startsWith('Diarista')).value;
   preencher(folha, 'sourceId', idDaDiarista);
-  confere('trocar atividade troca a diária (120,00)', folha.querySelector('[name=diaria]').value === '120,00', folha.querySelector('[name=diaria]').value);
+  confere('trocar a fonte troca a diária (120,00)', folha.querySelector('[name=diaria]').value === '120,00', folha.querySelector('[name=diaria]').value);
   preencher(folha, 'nome', 'Faxina apartamento');
+  preencher(folha, 'previsto', '2020-01-10');
   enviar(folha);
   await folhasFechadas();
-  confere('diária da Diarista listada', await aguardar(() => $$('a.row-item').some(link => texto(link).includes('Faxina apartamento') && texto(link).includes('Diarista') && texto(link).includes('R$ 120,00'))));
+  const linhaDaFaxina = await aguardar(() => $$('a.row-item').find(link => texto(link).includes('Faxina apartamento')));
+  confere('diária da Diarista listada', linhaDaFaxina && texto(linhaDaFaxina).includes('Diarista') && texto(linhaDaFaxina).includes('R$ 120,00'));
+  confere('previsão de pagamento vencida: "Atrasado"', linhaDaFaxina && texto(linhaDaFaxina).includes('Atrasado'), linhaDaFaxina && texto(linhaDaFaxina));
+  await irPara('#/inicio');
+  confere('início avisa "Pagamento atrasado" só da diária com previsão vencida', await aguardar(() => { const alertas = $$('.alert'); const atrasos = alertas.filter(alerta => texto(alerta).includes('Pagamento atrasado')); return atrasos.length === 1 && texto(atrasos[0]).includes('Faxina apartamento'); }));
+  confere('sem travessão na tela inicial', !$('#view').textContent.includes('—'));
 
-  // 2. Pagamento parcial
+  // 1c. Agenda em destaque: próxima diária no início, número na aba, confirmação das que passaram
+  const cartaoDaProxima = $('.card.proxima');
+  confere('início mostra "Sua agenda" com a próxima diária em destaque', $('#view').textContent.includes('Sua agenda') && cartaoDaProxima?.classList.contains('grupo-hoje') && texto(cartaoDaProxima).includes('Hoje'), cartaoDaProxima && texto(cartaoDaProxima));
+  confere('aba Agenda mostra quantas diárias são hoje (2)', $('#tabbar [data-aba="agenda"] .tab-badge')?.textContent === '2', $('#tabbar [data-aba="agenda"]').innerHTML);
+  const ontem = new Date(); ontem.setDate(ontem.getDate() - 1);
+  const dataDeOntem = `${ontem.getFullYear()}-${String(ontem.getMonth() + 1).padStart(2, '0')}-${String(ontem.getDate()).padStart(2, '0')}`;
+  await irPara('#/agenda');
+  botaoNovaDiaria().click();
+  folha = await folhaDoTopo();
+  preencher(folha, 'nome', 'Diária de ontem');
+  preencher(folha, 'data', dataDeOntem);
+  preencher(folha, 'hora', '19:00');
+  enviar(folha);
+  await folhasFechadas();
+  confere('agenda separa as próximas em grupos (Hoje)', await aguardar(() => $('.day-head.grupo-hoje')?.textContent.includes('2 diárias')), $('.day-head')?.textContent);
+  confere('agenda pergunta se a diária de ontem aconteceu', await aguardar(() => $('.card.confirmar') && texto($('.card.confirmar')).includes('Diária de ontem')));
+  await irPara('#/inicio');
+  const confirmacao = await aguardar(() => $('.card.confirmar'));
+  confere('início pergunta se a diária de ontem aconteceu', !!confirmacao && texto(confirmacao).includes('Diária de ontem') && texto(confirmacao).includes('Foi ontem às 19:00'), confirmacao && texto(confirmacao));
+  confirmacao.querySelector('[data-acao="evento-status"][data-valor="realizado"]').click();
+  confere('"Aconteceu" marca como realizada e some a pergunta', await aguardar(() => !$('.card.confirmar') && textoDoAviso().includes('realizada')), textoDoAviso());
+  await irPara('#/evento/' + idDoEvento);
+  confere('tela da diária diz quando ela acontece', $('.quando-banner')?.textContent.includes('Hoje'), $('.quando-banner')?.textContent);
+
+  // 2. Pagamento parcial (sem separação cadastrada: não mostra a tela de separação)
   await irPara('#/evento/' + idDoEvento);
   $('[data-acao="evento-pagar"]').click();
   folha = await folhaDoTopo();
@@ -93,63 +173,107 @@ async function rodar() {
   confere('bloqueia pagamento acima do restante', textoDoAviso().includes('Máximo'), textoDoAviso());
   preencher(folha, 'valor', '50');
   enviar(folha);
-  folha = await folhaCom('Distribuição do recebimento');
-  confere('mostra distribuição após receber', !!folha);
-  confere('sobra 75% (R$ 37,50)', folha && texto(folha).includes('R$ 37,50'));
-  folha.querySelector('[data-fechar-folha]').click();
   await folhasFechadas();
   confere('diária mostra parcial', texto($('#view')).includes('Parcial') && texto($('#view')).includes('Restante R$ 150,00'));
 
-  // 3. Ganho pendente → receber
-  await irPara('#/ganhos');
-  $('[data-acao="ganhos-novo"]').click();
-  folha = await folhaDoTopo();
-  preencher(folha, 'sourceId', 'entregas');
-  preencher(folha, 'valor', '400');
-  folha.querySelector('[name=status][value=pendente]').click();
-  preencher(folha, 'descricao', 'Semana teste');
-  enviar(folha);
-  await folhasFechadas();
-  const botaoReceber = await aguardar(() => $('[data-acao="ganhos-receber"]'));
-  confere('ganho pendente listado com botão Receber', !!botaoReceber);
-  botaoReceber.click();
-  folha = await folhaDoTopo();
-  enviar(folha);
-  folha = await folhaCom('Distribuição');
-  confere('receber mostra distribuição', !!folha);
-  folha?.querySelector('[data-fechar-folha]').click();
-  await folhasFechadas();
-
-  // 4. Despesa com o atalho "Academia"
-  await irPara('#/despesas');
-  $('[data-acao="despesas-nova"]').click();
-  folha = await folhaDoTopo();
-  folha.querySelector('[data-atalho="Academia"]').click();
-  confere('atalho preenche nome e categoria', folha.querySelector('[name=nome]').value === 'Academia' && folha.querySelector('[name=categoria]').value === 'Saúde');
-  preencher(folha, 'valor', '90');
-  enviar(folha);
-  await folhasFechadas();
-  const cobranca = await aguardar(() => $$('[data-acao="cobranca-abrir"]').find(botao => botao.textContent.includes('Academia')));
-  confere('cobrança gerada automaticamente', !!cobranca);
-  cobranca.click();
-  folha = await folhaDoTopo();
-  folha.querySelector('form[data-pagar]').requestSubmit();
-  await folhasFechadas();
-  confere('conta paga aparece em Pagas', await aguardar(() => $$('[data-acao="cobranca-abrir"]').some(botao => botao.textContent.includes('Academia') && botao.textContent.includes('Paga'))));
-
-  // 5. A distribuição não pode passar de 100%
+  // 3. Separação de ganhos: 25%, sem passar de 100%
   await irPara('#/distribuicao');
   $('[data-acao="distribuicao-nova"]').click();
   folha = await folhaDoTopo();
   preencher(folha, 'nome', 'Excesso');
-  preencher(folha, 'pct', '80');
+  preencher(folha, 'pct', '120');
   enviar(folha);
   await esperar(200);
-  confere('bloqueia distribuição acima de 100%', textoDoAviso().includes('100%'), textoDoAviso());
-  preencher(folha, 'pct', '15');
+  confere('bloqueia separação acima de 100%', textoDoAviso().includes('100'), textoDoAviso());
+  preencher(folha, 'nome', 'Reserva');
+  preencher(folha, 'pct', '25');
+  preencher(folha, 'destino', 'reserva');
   enviar(folha);
   await folhasFechadas();
-  confere('categoria de 15% criada (total 40%)', $('#view').textContent.includes('40%'));
+  confere('separação de 25% criada', $('#view').textContent.includes('25%'));
+
+  // 4. Ganho com fonte nova criada no próprio formulário, "a receber" → "Recebi"
+  await irPara('#/ganhos');
+  $('[data-acao="ganhos-novo"]').click();
+  folha = await folhaDoTopo();
+  confere('fontes aparecem como opções para tocar', folha.querySelectorAll('[data-opcoes="sourceId"] .chip-opcao').length === 2);
+  folha.querySelector('[data-nova-opcao="sourceId"]').click();
+  const folhaDaFonte = await folhaCom('Nova fonte de renda');
+  preencher(folhaDaFonte, 'nome', 'Entregas');
+  enviar(folhaDaFonte);
+  await aguardar(() => $$('.sheet-wrap.open').length === 1);
+  await esperar(150);
+  confere('fonte criada já fica escolhida no ganho', folha.querySelector('[name=sourceId]:checked')?.closest('label').textContent.trim() === 'Entregas');
+  preencher(folha, 'valor', '400');
+  folha.querySelector('[name=status][value=pendente]').click();
+  confere('"Ainda vou receber" mostra a previsão opcional', !folha.querySelector('#ganho-previsto').hidden);
+  preencher(folha, 'descricao', 'Semana teste');
+  enviar(folha);
+  await folhasFechadas();
+  const botaoReceber = await aguardar(() => $('[data-acao="ganhos-receber"]'));
+  confere('ganho "a receber" listado com botão Recebi', !!botaoReceber && botaoReceber.textContent.includes('Recebi'));
+  confere('ganho sem previsão mostra "A receber"', texto(botaoReceber.closest('.pendente-item')).includes('A receber'));
+  botaoReceber.click();
+  folha = await folhaCom('Confirmar recebimento');
+  enviar(folha);
+  folha = await folhaCom('Recebimento registrado');
+  confere('receber mostra a separação (sobra R$ 300,00)', !!folha && texto(folha).includes('R$ 300,00'));
+  folha?.querySelector('[data-fechar-folha]').click();
+  await folhasFechadas();
+
+  // 5. Despesa com categoria criada pelo usuário
+  await irPara('#/despesas');
+  $('[data-acao="despesas-nova"]').click();
+  folha = await folhaDoTopo();
+  confere('sem categorias prontas (só "Sem categoria")', folha.querySelectorAll('[data-opcoes="categoriaId"] .chip-opcao').length === 1);
+  folha.querySelector('[data-nova-opcao="categoriaId"]').click();
+  const folhaDaCategoria = await folhaCom('Nova categoria de despesa');
+  preencher(folhaDaCategoria, 'nome', 'Moradia');
+  enviar(folhaDaCategoria);
+  await aguardar(() => $$('.sheet-wrap.open').length === 1);
+  await esperar(150);
+  confere('categoria criada já fica escolhida', folha.querySelector('[name=categoriaId]:checked')?.closest('label').textContent.trim() === 'Moradia');
+  preencher(folha, 'nome', 'Aluguel');
+  preencher(folha, 'valor', '90');
+  enviar(folha);
+  await folhasFechadas();
+  const cobranca = await aguardar(() => $$('[data-acao="cobranca-abrir"]').find(botao => botao.textContent.includes('Aluguel')));
+  confere('cobrança gerada com a categoria', !!cobranca && cobranca.textContent.includes('Moradia'));
+  cobranca.click();
+  folha = await folhaDoTopo();
+  folha.querySelector('form[data-pagar]').requestSubmit();
+  await folhasFechadas();
+  confere('conta paga aparece como Paga', await aguardar(() => $$('[data-acao="cobranca-abrir"]').some(botao => botao.textContent.includes('Aluguel') && botao.textContent.includes('Paga'))));
+
+  // 5b. Renomear a categoria atualiza as despesas; ordenar e excluir
+  await irPara('#/categorias');
+  const criarCategoria = async nome => {
+    const botao = await aguardar(() => $('[data-acao="categoria-nova"]'));
+    botao.click();
+    const f = await folhaCom('Nova categoria de despesa');
+    if (!f) throw new Error(`folha não abriu: hash=${janela().location.hash} folhas=${$$('.sheet-wrap').length} aviso="${textoDoAviso()}" view="${$('#view').textContent.slice(0, 120)}"`);
+    preencher(f, 'nome', nome); enviar(f); await folhasFechadas();
+  };
+  await criarCategoria('Transporte');
+  await criarCategoria('Lazer');
+  const nomesDasCategorias = () => $$('.cadastro-main .t').map(elemento => elemento.textContent);
+  confere('categorias na ordem de cadastro', nomesDasCategorias().join(',') === 'Moradia,Transporte,Lazer', nomesDasCategorias().join(','));
+  $$('[data-acao="categoria-subir"]')[2].click();
+  await aguardar(() => nomesDasCategorias().join(',') === 'Moradia,Lazer,Transporte');
+  confere('seta muda a ordem', nomesDasCategorias().join(',') === 'Moradia,Lazer,Transporte', nomesDasCategorias().join(','));
+  $$('[data-acao="categoria-editar"]')[0].click();
+  folha = await folhaDoTopo();
+  preencher(folha, 'nome', 'Casa');
+  enviar(folha);
+  await folhasFechadas();
+  $$('[data-acao="categoria-editar"]').find(botao => botao.textContent.includes('Casa')).click();
+  folha = await folhaDoTopo();
+  folha.querySelector('[data-excluir]').click();
+  (await folhaCom('Excluir "Casa"')).querySelector('[data-resposta="sim"]').click();
+  await folhasFechadas();
+  confere('categoria em uso sai da lista', nomesDasCategorias().join(',') === 'Lazer,Transporte', nomesDasCategorias().join(','));
+  await irPara('#/despesas');
+  confere('despesa mantém o nome da categoria (renomeada, depois excluída)', await aguardar(() => $$('[data-acao="cobranca-abrir"]').some(botao => botao.textContent.includes('Aluguel') && botao.textContent.includes('Casa'))));
 
   // 6. Reserva: retirada acima do saldo
   await irPara('#/reserva');
@@ -176,15 +300,17 @@ async function rodar() {
   await estado.carregar();
   const ganhos = estado.listar('incomes');
   confere('pagamento da diária mantido nos ganhos (sem vínculo)', ganhos.some(ganho => ganho.valor === 5000 && !ganho.eventId));
-  confere('ganho de entregas recebido com distribuição', ganhos.some(ganho => ganho.descricao === 'Semana teste' && ganho.status === 'recebido' && ganho.dist.length === 3));
-  confere('registro de alterações preenchido', estado.listar('audit').length >= 8);
+  confere('ganho recebido com separação de 25%', ganhos.some(ganho => ganho.descricao === 'Semana teste' && ganho.status === 'recebido' && ganho.dist.length === 1 && ganho.dist[0].valor === 10000));
+  confere('categoria excluída fica marcada (não some do histórico)', estado.listar('categories').some(categoria => categoria.nome === 'Casa' && categoria.excluido));
+  confere('registro de alterações preenchido', estado.listar('audit').length >= 10);
   const saldo = financas.saldos();
-  confere('saldo disponível = 37,50 + 300 − 90', saldo.livre === 3750 + 30000 - 9000, saldo.livre);
+  confere('saldo disponível = 50 + 300 − 90', saldo.livre === 5000 + 30000 - 9000, saldo.livre);
 
-  // 9. Todas as telas desenham sem erro
-  for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'configuracoes', 'registro']) {
+  // 9. Todas as telas desenham sem erro e sem travessão
+  for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'categorias', 'configuracoes', 'registro']) {
     await irPara('#/' + tela);
-    confere('tela ' + tela, !$('#view').textContent.includes('Erro ao exibir') && $('#view').textContent.length > 50);
+    const conteudo = $('#view').textContent;
+    confere('tela ' + tela, !conteudo.includes('Erro ao exibir') && conteudo.length > 50 && (tela === 'registro' || !conteudo.includes('—')));
   }
 
   linhas.push('', falhas ? `${falhas} FALHA(S)` : 'TODOS OS TESTES DE INTERFACE PASSARAM');

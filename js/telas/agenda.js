@@ -1,8 +1,9 @@
-// Agenda de diárias (eventos pagos por dia de trabalho): calendário do mês, próximas diárias, histórico e cadastro.
+// Agenda de diárias (eventos pagos por dia de trabalho): calendário do mês, próximas diárias em destaque
+// (hoje, amanhã, próximos dias), confirmação das que já passaram, histórico e cadastro.
 import { listar, obter, salvar } from '../dados/estado.js';
-import { resumoDoPagamento, totalDoEvento, pagamentosDoEvento, compararPorDataEHora, STATUS_DO_EVENTO, atividadesPorDiaria, atividadeDoEvento, nomeDaFonte, prepararGanho } from '../financas/index.js';
-import { emReais, formatarData, hoje, somarMeses, inicioDoMes, fimDoMes, lerDataIso, doisDigitos, MESES, MESES_CURTOS, diaRelativo, gerarId, escaparHtml, lerDinheiro, paraCampoDeDinheiro, somar } from '../utilidades.js';
-import { registrarAcoes, abrirFolha, avisar, atualizarTela, etiqueta, vazio, campoDinheiro, campoTexto, campoSelecao, campoAreaDeTexto, opcoesSegmentadas, caixaDeMarcacao, botaoAdicionar, icone } from '../interface/index.js';
+import { resumoDoPagamento, totalDoEvento, pagamentosDoEvento, compararPorDataEHora, STATUS_DO_EVENTO, atividadesPorDiaria, atividadeDoEvento, nomeDaFonte, corDaFonte, prepararGanho, quandoAcontece, proximasDiarias, diariasParaConfirmar } from '../financas/index.js';
+import { emReais, quantidade, formatarData, hoje, somarMeses, inicioDoMes, fimDoMes, lerDataIso, doisDigitos, MESES, MESES_CURTOS, diaRelativo, gerarId, escaparHtml, lerDinheiro, paraCampoDeDinheiro, somar } from '../utilidades.js';
+import { registrarAcoes, abrirFolha, avisar, atualizarTela, etiqueta, etiquetaDeSituacao, vazio, campoDinheiro, campoTexto, campoSelecao, campoAreaDeTexto, opcoesSegmentadas, caixaDeMarcacao, botaoAdicionar, icone } from '../interface/index.js';
 import { COR } from '../cores.js';
 import { abrirFormularioDeFonte } from './fontes.js';
 import { mostrarDistribuicao } from './ganhos.js';
@@ -12,6 +13,8 @@ const ABAS = [['proximas', 'Próximas'], ['receber', 'A receber'], ['historico',
 const VAZIO_DA_ABA = { proximas: 'Nenhuma diária agendada.', receber: 'Nada pendente. Tudo recebido!', historico: 'Nenhuma diária no histórico.' };
 
 const tela = { mes: inicioDoMes(hoje()), diaSelecionado: null, aba: 'proximas' };
+/** Grupos da lista de próximas diárias */
+const GRUPOS = [['hoje', 'Hoje'], ['amanha', 'Amanhã'], ['semana', 'Próximos 7 dias'], ['depois', 'Mais adiante']];
 
 registrarAcoes({
   'agenda-mes-anterior': () => { tela.mes = somarMeses(tela.mes, -1); tela.diaSelecionado = null; atualizarTela(); },
@@ -22,27 +25,74 @@ registrarAcoes({
   'agenda-nova-diaria': elemento => abrirFormularioDeEvento(null, elemento.dataset.dia),
 });
 
+/** Situação do pagamento de um evento: 'recebido' | 'atrasado' | 'parcial' | 'aReceber' (sem previsão vencida, nunca é atrasado) */
+const situacaoDoEvento = resumo => (resumo.situacao === 'pago' ? 'recebido' : resumo.atrasado ? 'atrasado' : resumo.situacao === 'parcial' ? 'parcial' : 'aReceber');
+const COR_DA_SITUACAO = { recebido: 'var(--green)', atrasado: 'var(--red)', parcial: 'var(--blue)', aReceber: 'var(--amber)' };
+
 /** Etiqueta com a situação do pagamento de um evento */
 export function etiquetaDePagamento(evento, resumo = resumoDoPagamento(evento)) {
   if (evento.status === 'cancelado') return etiqueta('Cancelada');
-  if (resumo.situacao === 'pago') return etiqueta('Pago', 'green');
-  if (resumo.atrasado) return etiqueta(resumo.situacao === 'parcial' ? 'Parcial · atrasado' : 'Atrasado', 'red');
-  if (resumo.situacao === 'parcial') return etiqueta('Parcial', 'amber');
-  return etiqueta('A receber', 'blue');
+  return etiquetaDeSituacao(situacaoDoEvento(resumo));
 }
 
-const corDoPonto = (evento, resumo) => (evento.status === 'cancelado' ? COR.cinzaApagado
-  : resumo.situacao === 'pago' ? 'var(--green)' : resumo.atrasado ? 'var(--red)' : resumo.situacao === 'parcial' ? 'var(--amber)' : 'var(--blue)');
+const corDoPonto = (evento, resumo) => (evento.status === 'cancelado' ? COR.cinzaApagado : COR_DA_SITUACAO[situacaoDoEvento(resumo)]);
 const caixaDeData = data => `<div class="datebox"><b>${data.slice(8, 10)}</b><span>${MESES_CURTOS[+data.slice(5, 7) - 1]}</span></div>`;
 
-/** Linha de um evento nas listas (agenda e tela inicial) */
-export function linhaDoEvento(evento) {
+/**
+ * Etiqueta de quando a diária acontece ("em 2 h", "hoje 19:00", "amanhã", "em 3 dias").
+ * Hoje fica em destaque; quando falta pouco ou já começou, tem um ponto piscando.
+ */
+export function etiquetaDeQuando(quando) {
+  const classe = { comecou: 'agora', emBreve: 'agora', hoje: 'hoje', amanha: 'amanha' }[quando.fase] || '';
+  return `<span class="quando ${classe}">${classe === 'agora' ? '<i class="pulso"></i>' : ''}${escaparHtml(quando.curto)}</span>`;
+}
+
+/**
+ * Linha de um evento nas listas (agenda e tela inicial).
+ * comQuando: mostra a etiqueta de quando acontece (nas listas de próximas diárias).
+ */
+export function linhaDoEvento(evento, { comQuando = false, agora = new Date() } = {}) {
   const resumo = resumoDoPagamento(evento);
   const atividade = atividadesPorDiaria(false).length > 1 ? nomeDaFonte(atividadeDoEvento(evento)) : '';
-  return `<a class="row-item" href="#/evento/${evento.id}">${caixaDeData(evento.data)}
+  const quando = comQuando && evento.status !== 'cancelado' ? quandoAcontece(evento, agora) : null;
+  const detalhes = quando
+    ? [atividade, (quando.grupo === 'semana' || quando.grupo === 'depois') && evento.hora, evento.local]
+    : [atividade, diaRelativo(evento.data), evento.hora, evento.local];
+  return `<a class="row-item ${quando ? 'grupo-' + quando.grupo : ''}" href="#/evento/${evento.id}">${caixaDeData(evento.data)}
     <div class="main"><div class="t ${evento.status === 'cancelado' ? 'strike' : ''}">${escaparHtml(evento.nome)}</div>
-    <div class="s">${[atividade, diaRelativo(evento.data), evento.hora, evento.local].filter(Boolean).map(escaparHtml).join(' · ')}</div></div>
+    <div class="s">${quando ? etiquetaDeQuando(quando) + ' ' : ''}${detalhes.filter(Boolean).map(escaparHtml).join(' · ')}</div></div>
     <div class="end"><div class="v num">${emReais(resumo.total)}</div>${etiquetaDePagamento(evento, resumo)}</div></a>`;
+}
+
+/** Cartão grande da próxima diária: o que é, quando (com quanto falta), onde, fonte e valor */
+export function cartaoDaProximaDiaria(evento, agora = new Date()) {
+  const quando = quandoAcontece(evento, agora), fonteId = atividadeDoEvento(evento);
+  const rotulo = quando.grupo === 'hoje' ? 'Hoje' : quando.grupo === 'amanha' ? 'Amanhã' : 'Próxima diária';
+  return `<a class="card proxima grupo-${quando.grupo} fase-${quando.fase}" href="#/evento/${evento.id}">
+    <div class="proxima-topo"><span class="proxima-rotulo">${rotulo}</span>${etiquetaDeQuando(quando)}</div>
+    <div class="proxima-nome">${escaparHtml(evento.nome)}</div>
+    <div class="proxima-linha">${icone('relogio', 16)}<span>${escaparHtml(quando.texto)}</span></div>
+    ${evento.local ? `<div class="proxima-linha">${icone('local', 16)}<span>${escaparHtml(evento.local)}</span></div>` : ''}
+    <div class="proxima-rodape"><span><i class="dot" style="background:${corDaFonte(fonteId)}"></i>${escaparHtml(nomeDaFonte(fonteId))}</span><b class="num">${emReais(totalDoEvento(evento))}</b></div></a>`;
+}
+
+/** Diárias que já passaram e continuam "confirmadas": pergunta se aconteceram, com um toque para responder */
+export function confirmacoesDeDiarias(eventos, agora = new Date()) {
+  if (!eventos.length) return '';
+  return `<div class="card confirmar">
+    <div class="confirmar-titulo">${icone('alerta', 17)}<span>${eventos.length === 1 ? 'Esta diária já passou. Ela aconteceu?' : 'Estas diárias já passaram. Elas aconteceram?'}</span></div>
+    ${eventos.map(evento => `<div class="confirmar-item">
+      <a class="confirmar-info" href="#/evento/${evento.id}"><b>${escaparHtml(evento.nome)}</b><span>${escaparHtml(quandoAcontece(evento, agora).texto)} · ${escaparHtml(nomeDaFonte(atividadeDoEvento(evento)))}</span></a>
+      <div class="confirmar-botoes"><button class="btn sm" data-acao="evento-status" data-id="${evento.id}" data-valor="realizado">${icone('ok', 15)} Aconteceu</button>
+      <button class="btn sm ghost" data-acao="evento-status" data-id="${evento.id}" data-valor="cancelado">Não aconteceu</button></div></div>`).join('')}</div>`;
+}
+
+/** Próximas diárias separadas em Hoje, Amanhã, Próximos 7 dias e Mais adiante */
+function listaAgrupada(eventos, agora) {
+  const porGrupo = new Map(GRUPOS.map(([grupo]) => [grupo, []]));
+  for (const evento of eventos) porGrupo.get(quandoAcontece(evento, agora).grupo)?.push(evento);
+  return GRUPOS.filter(([grupo]) => porGrupo.get(grupo).length)
+    .map(([grupo, rotulo]) => `<div class="day-head grupo-${grupo}">${rotulo} <span>${quantidade(porGrupo.get(grupo).length, 'diária', 'diárias')}</span></div>${porGrupo.get(grupo).map(evento => linhaDoEvento(evento, { comQuando: true, agora })).join('')}`).join('');
 }
 
 function calendario(eventosDoMes) {
@@ -62,11 +112,11 @@ function calendario(eventosDoMes) {
     <button class="plabel" data-acao="agenda-hoje">${MESES[primeiroDia.getMonth()]} ${primeiroDia.getFullYear()}</button>
     <button class="icon-btn" data-acao="agenda-proximo-mes" aria-label="Próximo mês">›</button></div>
     <div class="cal">${INICIAIS_DOS_DIAS.map(inicial => `<span class="wd">${inicial}</span>`).join('')}${celulas}</div>
-    <div class="legend"><span><i style="background:var(--green)"></i>Pago</span><span><i style="background:var(--amber)"></i>Parcial</span><span><i style="background:var(--blue)"></i>A receber</span><span><i style="background:var(--red)"></i>Atrasado</span></div></div>`;
+    <div class="legend"><span><i style="background:var(--amber)"></i>A receber</span><span><i style="background:var(--blue)"></i>Parcial</span><span><i style="background:var(--green)"></i>Recebido</span><span><i style="background:var(--red)"></i>Atrasado</span></div></div>`;
 }
 
 export function renderizar() {
-  const dataHoje = hoje(), eventos = listar('events'), fimDoMesDaTela = fimDoMes(tela.mes);
+  const agora = new Date(), dataHoje = hoje(), eventos = listar('events'), fimDoMesDaTela = fimDoMes(tela.mes);
   const doMes = eventos.filter(evento => evento.data >= tela.mes && evento.data <= fimDoMesDaTela);
   const ativos = doMes.filter(evento => evento.status !== 'cancelado');
   const resumos = ativos.map(evento => resumoDoPagamento(evento));
@@ -74,29 +124,29 @@ export function renderizar() {
   const naoCancelado = evento => evento.status !== 'cancelado';
 
   let listaDaAba;
-  if (tela.aba === 'proximas') listaDaAba = eventos.filter(evento => naoCancelado(evento) && evento.data >= dataHoje).sort(compararPorDataEHora);
+  if (tela.aba === 'proximas') listaDaAba = proximasDiarias(agora);
   else if (tela.aba === 'receber') listaDaAba = eventos.filter(evento => naoCancelado(evento) && resumoDoPagamento(evento).restante > 0).sort(compararPorDataEHora);
   else listaDaAba = eventos.filter(evento => evento.data < dataHoje || evento.status === 'realizado').sort((a, b) => compararPorDataEHora(b, a));
 
   const doDiaSelecionado = tela.diaSelecionado ? eventos.filter(evento => evento.data === tela.diaSelecionado).sort(compararPorDataEHora) : null;
-  const passadosAindaConfirmados = eventos.filter(evento => evento.status === 'confirmado' && evento.data < dataHoje).length;
+  const paraConfirmar = diariasParaConfirmar(agora);
   const semAtividade = !atividadesPorDiaria().length;
 
   return `<div class="top"><h1 class="grow">Agenda</h1>${botaoAdicionar('agenda-nova-diaria', 'Diária')}</div>
-  ${semAtividade ? `<a class="alert warn mb" data-acao="fonte-nova" data-tipo="diaria">${icone('info', 17)}<span>Cadastre o que você faz por diária (ex.: Garçom, Diarista, Fotógrafo) e o valor padrão. Toque aqui.</span></a>` : ''}
+  ${semAtividade ? `<a class="alert info mb" data-acao="fonte-nova" data-tipo="diaria">${icone('info', 17)}<span class="alert-main"><span class="alert-texto">Recebe por dia de trabalho?</span><span class="alert-detalhe">Toque aqui para cadastrar uma fonte de renda por diária e o valor que você recebe por dia. Depois é só marcar os dias na agenda.</span></span></a>` : ''}
+  ${confirmacoesDeDiarias(paraConfirmar, agora)}
   ${calendario(doMes)}
   ${doDiaSelecionado ? `<h2>${formatarData(tela.diaSelecionado)} <button class="btn sm" data-acao="agenda-nova-diaria" data-dia="${tela.diaSelecionado}">+ Diária neste dia</button></h2>
-    <div class="list">${doDiaSelecionado.length ? doDiaSelecionado.map(linhaDoEvento).join('') : vazio('Nenhuma diária neste dia.')}</div>` : ''}
+    <div class="list">${doDiaSelecionado.length ? doDiaSelecionado.map(evento => linhaDoEvento(evento, { comQuando: evento.data >= dataHoje, agora })).join('') : vazio('Nenhuma diária neste dia.')}</div>` : ''}
   <div class="grid3 mt">
     <div class="card stat"><div class="label">Diárias no mês</div><div class="val num">${ativos.length}</div></div>
     <div class="card stat"><div class="label">Recebido</div><div class="val num pos">${emReais(recebido)}</div></div>
     <div class="card stat"><div class="label">A receber</div><div class="val num warn">${emReais(falta)}</div></div>
   </div>
   <p class="dim small mt-xs">Valor total das diárias do mês: ${emReais(total)}</p>
-  ${passadosAindaConfirmados ? `<p class="hint">${passadosAindaConfirmados} diária(s) passada(s) ainda como “confirmada”. Abra e marque como realizada ou cancelada.</p>` : ''}
   <div class="seg mt">${ABAS.map(([aba, rotulo]) =>
     `<button class="${tela.aba === aba ? 'on' : ''}" data-acao="agenda-aba" data-valor="${aba}">${rotulo}</button>`).join('')}</div>
-  <div class="list mt">${listaDaAba.length ? listaDaAba.map(linhaDoEvento).join('') : vazio(VAZIO_DA_ABA[tela.aba])}</div>`;
+  <div class="list mt">${!listaDaAba.length ? vazio(VAZIO_DA_ABA[tela.aba]) : tela.aba === 'proximas' ? listaAgrupada(listaDaAba, agora) : listaDaAba.map(evento => linhaDoEvento(evento)).join('')}</div>`;
 }
 
 // ---------- Formulário do evento (diária) ----------
@@ -105,29 +155,36 @@ const linhaDeExtra = (extra = { desc: '', valor: null }) => `<div class="extra-r
   <div class="money"><em>R$</em><input name="extraValor" inputmode="decimal" placeholder="0,00" value="${extra.valor != null ? paraCampoDeDinheiro(extra.valor) : ''}"></div>
   <button type="button" class="icon-btn" data-extra-remover aria-label="Remover">✕</button></div>`;
 
-const rotuloDaDiaria = atividade => `Valor da diária <em class="dim">(padrão de ${escaparHtml(atividade?.nome || '—')}: ${emReais(atividade?.diaria || 0)})</em>`;
+const rotuloDaDiaria = atividade => `Valor da diária <em class="dim">(padrão de ${escaparHtml(atividade?.nome || 'sua fonte')}: ${emReais(atividade?.diaria || 0)})</em>`;
 
 /** Cadastro e edição de um evento. dataInicial preenche a data de um evento novo. */
 export function abrirFormularioDeEvento(evento, dataInicial) {
   const novo = !evento;
   // Atividades ativas + a atividade do próprio evento, mesmo que tenha sido desativada
   const atividades = atividadesPorDiaria().concat(evento ? atividadesPorDiaria(false).filter(atividade => atividade.id === atividadeDoEvento(evento) && atividade.ativo === false) : []);
-  if (!atividades.length) { avisar('Primeiro cadastre uma atividade por diária'); abrirFormularioDeFonte(null, { tipo: 'diaria' }); return; }
+  if (!atividades.length) {
+    // Sem fonte por diária: cadastra uma primeiro e já segue para a diária
+    avisar('Primeiro diga de onde vem essa diária');
+    abrirFormularioDeFonte(null, { diaria: true, aoSalvar: () => abrirFormularioDeEvento(null, dataInicial) });
+    return;
+  }
   const atividadeId = evento ? atividadeDoEvento(evento) : atividades[0].id;
-  const valores = evento || { nome: '', data: dataInicial || hoje(), hora: '', local: '', diaria: obter('sources', atividadeId)?.diaria || 0, extras: [], obs: '', status: 'confirmado' };
+  const valores = evento || { nome: '', data: dataInicial || hoje(), hora: '', local: '', diaria: obter('sources', atividadeId)?.diaria || 0, extras: [], obs: '', status: 'confirmado', previsto: '' };
   const conteudo = `<form autocomplete="off">
-    ${atividades.length > 1 ? campoSelecao('sourceId', 'Atividade', atividades.map(atividade => [atividade.id, `${atividade.nome} — ${emReais(atividade.diaria)}`]), atividadeId) : `<input type="hidden" name="sourceId" value="${atividadeId}"><p class="muted small mb">Atividade: <b>${escaparHtml(atividades[0].nome)}</b></p>`}
+    ${atividades.length > 1 ? campoSelecao('sourceId', 'Fonte de renda', atividades.map(atividade => [atividade.id, `${atividade.nome} (${emReais(atividade.diaria)})`]), atividadeId) : `<input type="hidden" name="sourceId" value="${atividadeId}"><p class="muted small mb">Fonte de renda: <b>${escaparHtml(atividades[0].nome)}</b></p>`}
     ${campoTexto('nome', 'Descrição', valores.nome, 'text', 'required placeholder="Ex.: Casamento, faxina, evento da empresa"')}
     <div class="row">${campoTexto('data', 'Data', valores.data, 'date', 'required')}${campoTexto('hora', 'Horário', valores.hora, 'time')}</div>
     ${campoTexto('local', 'Local', valores.local, 'text', 'placeholder="Endereço ou nome do local"')}
     <div id="evento-diaria">${campoDinheiro('diaria', rotuloDaDiaria(obter('sources', atividadeId)), valores.diaria)}</div>
-    ${caixaDeMarcacao('padrao', 'Salvar este valor como nova diária padrão desta atividade', false)}
-    <div class="field"><span>Extras</span><div id="evento-extras">${(valores.extras || []).map(extra => linhaDeExtra(extra)).join('')}</div>
-      <div class="chips"><button type="button" class="chip" data-extra-adicionar="Hora extra">+ Hora extra</button><button type="button" class="chip" data-extra-adicionar="Gorjeta">+ Gorjeta</button><button type="button" class="chip" data-extra-adicionar="">+ Outro</button></div></div>
+    ${caixaDeMarcacao('padrao', 'Usar este valor como diária padrão desta fonte de renda', false)}
+    <div class="field"><span>Valores extras <em class="dim">(opcional)</em></span><div id="evento-extras">${(valores.extras || []).map(extra => linhaDeExtra(extra)).join('')}</div>
+      <div class="chips"><button type="button" class="chip" data-extra-adicionar="Hora extra">+ Hora extra</button><button type="button" class="chip" data-extra-adicionar="Adicional">+ Adicional</button><button type="button" class="chip" data-extra-adicionar="">+ Outro valor</button></div></div>
     <div class="total-line"><span>Total (diária + extras)</span><strong id="evento-total" class="num"></strong></div>
     ${opcoesSegmentadas('status', Object.entries(STATUS_DO_EVENTO), valores.status, 'Status')}
-    ${campoAreaDeTexto('obs', 'Observações', valores.obs)}
     ${novo ? caixaDeMarcacao('pago', 'Já recebi o valor total', false) : ''}
+    <div id="evento-previsto">${campoTexto('previsto', 'Previsão de pagamento <em class="dim">(opcional)</em>', valores.previsto || '', 'date')}
+      <p class="dim small mb">Sem data, o valor fica só como “a receber”. Com data, se ela passar e você não receber, a diária aparece como atrasada.</p></div>
+    ${campoAreaDeTexto('obs', 'Observações', valores.obs)}
     <button class="btn primary block">${novo ? 'Cadastrar diária' : 'Salvar alterações'}</button></form>`;
 
   abrirFolha({
@@ -141,6 +198,8 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
         corpo.querySelector('#evento-total').textContent = emReais(diaria + extras);
       };
       form.addEventListener('input', ev => { if (ev.target.name === 'diaria') diariaEditada = true; atualizarTotal(); });
+      // "Já recebi o valor total": não precisa de previsão de pagamento
+      campos.pago?.addEventListener('change', () => { corpo.querySelector('#evento-previsto').hidden = campos.pago.checked; });
       // Trocar a atividade preenche a diária padrão dela (se você não digitou outro valor)
       campos.sourceId.addEventListener?.('change', () => {
         const atividade = obter('sources', campos.sourceId.value);
@@ -176,6 +235,7 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
           ...(evento || {}), id: evento?.id || gerarId(), sourceId: atividade.id, nome, data: dados.get('data'), hora: dados.get('hora') || '',
           local: dados.get('local').trim(), diaria, extras, obs: dados.get('obs').trim(), status: dados.get('status'), createdAt: evento?.createdAt || agora, updatedAt: agora,
         };
+        if (dados.get('previsto') && !dados.get('pago')) registro.previsto = dados.get('previsto'); else delete registro.previsto;
         const total = totalDoEvento(registro);
         if (total < 0) return avisar('O total não pode ser negativo');
         const operacoes = [{ tabela: 'events', gravar: registro }];
@@ -183,11 +243,11 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
         if (evento && atividadeDoEvento(evento) !== atividade.id) {
           for (const pagamento of pagamentosDoEvento(evento.id)) operacoes.push({ tabela: 'incomes', gravar: { ...pagamento, sourceId: atividade.id } });
         }
-        let mensagem = `${novo ? 'Diária cadastrada' : 'Diária editada'} (${atividade.nome}): ${nome} em ${formatarData(registro.data)} — total ${emReais(total)}`;
+        let mensagem = `${novo ? 'Diária cadastrada' : 'Diária editada'} (${atividade.nome}): ${nome} em ${formatarData(registro.data)}, total ${emReais(total)}${registro.previsto ? `, pagamento previsto para ${formatarData(registro.previsto)}` : ''}`;
         if (evento && totalDoEvento(evento) !== total) mensagem += ` (antes ${emReais(totalDoEvento(evento))})`;
         if (dados.get('padrao') && diaria !== atividade.diaria) {
           operacoes.push({ tabela: 'sources', gravar: { ...atividade, diaria } });
-          mensagem += `; diária padrão de ${atividade.nome} alterada de ${emReais(atividade.diaria)} para ${emReais(diaria)}`;
+          mensagem += `; diária padrão de ${atividade.nome} alterada de ${emReais(atividade.diaria || 0)} para ${emReais(diaria)}`;
         }
         let ganho = null;
         if (novo && dados.get('pago') && total > 0) {

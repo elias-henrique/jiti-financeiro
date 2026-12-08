@@ -16,13 +16,15 @@ body.noscroll { overflow: hidden; }
 a { color: inherit; }
 p a, .hint a, .note a { color: var(--text); text-underline-offset: 3px; }
 #view { max-width: 540px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 18px) 16px calc(100px + var(--safe-b)); }
-.boot { color: var(--dim); text-align: center; padding-top: 40vh; }
+.boot { color: var(--dim); display: flex; flex-direction: column; align-items: center; gap: 18px; padding-top: 32vh; }
+.boot img { width: 200px; height: auto; }
 
 /* Tipografia */
 h1 { font-size: 26px; font-weight: 650; letter-spacing: -.025em; line-height: 1.2; }
 h2 { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin: 26px 4px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 h2 a { font-size: 12.5px; text-transform: none; letter-spacing: 0; text-decoration: none; color: var(--muted); }
 h2 .btn { text-transform: none; letter-spacing: 0; }
+h2 .num, h2 .dim { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; }
 h3 { font-size: 17px; font-weight: 600; }
 .num { font-variant-numeric: tabular-nums; }
 .pos { color: var(--green) !important; } .neg { color: var(--red) !important; } .warn { color: var(--amber) !important; }
@@ -39,6 +41,10 @@ h3 { font-size: 17px; font-weight: 600; }
 /* Topo */
 .top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; min-height: 40px; }
 .sub { color: var(--muted); font-size: 13px; }
+/* Logo no topo da tela inicial */
+.marca-topo { margin-bottom: 12px; }
+.marca { height: 54px; width: auto; display: block; }
+.titulo-inicio { margin-bottom: 16px; }
 .sub::first-letter, .day-head::first-letter { text-transform: uppercase; }
 
 /* Cards */
@@ -54,6 +60,10 @@ a.card:active { background: var(--card2); }
 .stat .val { font-size: 19px; font-weight: 620; letter-spacing: -.015em; margin: 3px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat .foot { font-size: 11.5px; color: var(--dim); margin-top: 3px; }
 .stat .progress { margin-top: 8px; height: 5px; }
+.stat .label .dot, .card > .label .dot { width: 8px; height: 8px; margin-right: 7px; vertical-align: 1px; }
+.mini-linhas { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.mini-linhas .dot { width: 7px; height: 7px; margin-right: 6px; vertical-align: 1px; }
+.mini-linhas b { color: var(--text); font-weight: 600; margin-left: 4px; }
 .forecast-card .mid { margin-bottom: 4px; }
 
 /* Listas */
@@ -67,9 +77,11 @@ a.card:active { background: var(--card2); }
 .row-item:active:not(.static) { background: var(--card2); }
 .row-item.static { cursor: default; }
 .row-item .main { flex: 1; min-width: 0; }
+.row-item .main > span { display: block; }
 .row-item .t { font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-item .t.wrap { white-space: normal; font-weight: 450; font-size: 14px; }
-.row-item .s { font-size: 12.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-item .s { font-size: 12.5px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
+.row-item.menu .t { white-space: normal; }
 .row-item .end { text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .row-item .v { font-weight: 600; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
@@ -81,6 +93,26 @@ a.card:active { background: var(--card2); }
 .day-head { padding: 12px 16px 6px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: #0a0a0c; }
 .day-head:first-child { border-top: 0; }
 .empty { color: var(--dim); text-align: center; padding: 22px 14px; font-size: 13.5px; }
+.link-discreto { display: block; text-align: center; color: var(--muted); font-size: 13px; padding: 8px; text-underline-offset: 3px; }
+
+/* Cadastros do usuário (fontes de renda, categorias): toque para editar, setas para ordenar */
+.row-item.cadastro { padding: 6px 10px 6px 0; cursor: default; }
+.cadastro-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 7px 0 7px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cadastro-main:active { opacity: .7; }
+.ordem { display: flex; gap: 4px; flex-shrink: 0; }
+.icon-btn.mini { width: 34px; height: 34px; background: var(--card2); color: var(--muted); }
+.icon-btn:disabled { opacity: .25; cursor: default; }
+
+/* Valor a receber: linha com a situação e o botão "Recebi" embaixo */
+.row-item.pendente-item { flex-direction: column; align-items: stretch; gap: 8px; cursor: default; }
+.pendente-main { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; cursor: pointer; min-width: 0; }
+.pendente-acoes { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-left: 21px; }
+.btn.receber { background: rgba(94, 228, 154, .1); color: var(--green); border-color: rgba(94, 228, 154, .28); }
+
+/* Primeiros passos */
+.passo-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-size: 13px; font-weight: 650; background: var(--card2); border: 1px solid var(--line2); }
+.passos .feito .passo-num { background: rgba(94, 228, 154, .12); border-color: rgba(94, 228, 154, .3); color: var(--green); }
+.passos .feito .t { color: var(--muted); }
 
 /* Tabela de resumo */
 .table { padding: 6px 16px; }
@@ -115,6 +147,7 @@ a.card:active { background: var(--card2); }
 .btn.primary { background: var(--text); color: #000; border-color: var(--text); }
 .btn.danger { background: rgba(255, 122, 122, .1); color: var(--red); border-color: rgba(255, 122, 122, .25); }
 .btn.sm { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
+.btn.ghost { background: transparent; color: var(--muted); }
 .btn.block { width: 100%; }
 .icon-btn {
   width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line2); background: var(--card);
@@ -139,6 +172,14 @@ a.card:active { background: var(--card2); }
 .plabel { background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; padding: 6px 10px; }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; gap: 8px; }
+.chip .dot, .chip-opcao .dot { width: 8px; height: 8px; margin-right: 7px; vertical-align: 1px; }
+.chip.add { border-style: dashed; color: var(--text); display: inline-flex; align-items: center; gap: 4px; }
+.chip-opcao { position: relative; }
+.chip-opcao input { position: absolute; opacity: 0; pointer-events: none; }
+.chip-opcao span { display: inline-block; border: 1px solid var(--line2); background: var(--card); color: var(--muted); font-size: 14px; font-weight: 560; padding: 9px 14px; border-radius: 99px; cursor: pointer; }
+.chip-opcao input:checked + span { background: var(--text); color: #000; border-color: var(--text); }
+.chip-opcao input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
 .chip { flex-shrink: 0; border: 1px solid var(--line2); background: var(--card); color: var(--muted); font: inherit; font-size: 13px; font-weight: 560; padding: 7px 13px; border-radius: 99px; cursor: pointer; }
 .chip.on { background: var(--text); color: #000; border-color: var(--text); }
 
@@ -156,7 +197,13 @@ a.card:active { background: var(--card2); }
 /* Avisos */
 .alerts { display: grid; gap: 8px; }
 .alert { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.35; text-decoration: none; color: var(--text); background: var(--card); border: 1px solid var(--line); cursor: pointer; }
-.alert .ico { flex-shrink: 0; margin-top: 1px; }
+.alert .ico { flex-shrink: 0; margin-top: 2px; }
+.alert-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.alert-titulo { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.alert-texto { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.alert-detalhe { font-size: 12.5px; color: var(--muted); }
+.alert-valor { align-self: center; flex-shrink: 0; font-weight: 650; font-size: 14.5px; white-space: nowrap; }
+.alert.danger .alert-valor { color: var(--red); } .alert.warn .alert-valor { color: var(--amber); }
 .alert.danger { border-color: rgba(255, 122, 122, .28); } .alert.danger .ico { color: var(--red); }
 .alert.warn { border-color: rgba(245, 196, 81, .25); } .alert.warn .ico { color: var(--amber); }
 .alert.info .ico { color: var(--blue); }
@@ -235,6 +282,10 @@ textarea { resize: vertical; min-height: 64px; }
 }
 #tabbar a { flex: 1; max-width: 108px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 0 8px; color: var(--dim); text-decoration: none; font-size: 10.5px; font-weight: 560; }
 #tabbar a.on { color: var(--text); }
+#tabbar a { position: relative; }
+/* Número de diárias de hoje na aba Agenda (ponto: diária amanhã) */
+.tab-badge { position: absolute; top: 4px; left: calc(50% + 5px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px; background: var(--amber); color: #000; font-size: 11px; font-weight: 750; display: grid; place-items: center; border: 2px solid #000; line-height: 1; }
+.tab-badge.leve { min-width: 0; width: 11px; height: 11px; padding: 0; top: 6px; left: calc(50% + 7px); }
 
 /* Bottom sheet */
 .sheet-wrap { position: fixed; inset: 0; z-index: 50; }
@@ -257,6 +308,52 @@ textarea { resize: vertical; min-height: 64px; }
   opacity: 0; pointer-events: none; transition: .2s; max-width: calc(100vw - 32px); text-align: center;
 }
 #toast.show { opacity: 1; transform: translateX(-50%); }
+
+/* ---------- Agenda: quando cada diária acontece ---------- */
+/* Etiqueta "quando": hoje em branco, falta pouco/começou em amarelo com ponto piscando, amanhã contornada */
+.quando { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 650; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line2); background: var(--card2); color: var(--muted); white-space: nowrap; vertical-align: 1px; }
+.quando.amanha { color: var(--text); border-color: #45454f; }
+.quando.hoje { background: var(--text); border-color: var(--text); color: #000; }
+.quando.agora { background: var(--amber); border-color: var(--amber); color: #000; }
+.pulso { width: 7px; height: 7px; border-radius: 50%; background: #000; animation: pulso 1.2s ease-in-out infinite; }
+@keyframes pulso { 50% { opacity: .25; transform: scale(.7); } }
+.row-item.grupo-hoje { box-shadow: inset 3px 0 0 var(--text); }
+.day-head span { float: right; color: var(--dim); }
+.day-head.grupo-hoje { color: var(--text); font-weight: 650; }
+
+/* Próxima diária em destaque */
+.card.proxima { border-color: var(--line2); padding: 16px 18px; background: linear-gradient(180deg, #121215, var(--card)); }
+.card.proxima.grupo-hoje { border-color: rgba(244, 244, 245, .4); }
+.card.proxima.fase-emBreve, .card.proxima.fase-comecou { border-color: rgba(245, 196, 81, .6); background: linear-gradient(180deg, rgba(245, 196, 81, .1), var(--card)); }
+.proxima-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.proxima-rotulo { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+.proxima-nome { font-size: 21px; font-weight: 650; letter-spacing: -.01em; margin: 8px 0 6px; overflow-wrap: anywhere; }
+.proxima-linha { display: flex; align-items: flex-start; gap: 8px; font-size: 14.5px; margin-top: 5px; }
+.proxima-linha .ico { color: var(--muted); flex-shrink: 0; margin-top: 2px; }
+.proxima-rodape { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.proxima-rodape .dot { width: 8px; height: 8px; margin-right: 7px; vertical-align: 1px; }
+.proxima-rodape b { color: var(--text); font-size: 16px; font-weight: 650; }
+.agenda-vazia { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+/* Diárias que já passaram: "Ela aconteceu?" */
+.card.confirmar { border-color: rgba(245, 196, 81, .35); background: rgba(245, 196, 81, .05); margin-bottom: 10px; padding: 14px 16px 6px; }
+.confirmar-titulo { display: flex; align-items: center; gap: 8px; color: var(--amber); font-size: 14px; font-weight: 620; margin-bottom: 4px; }
+.confirmar-item { padding: 11px 0 10px; border-top: 1px solid rgba(245, 196, 81, .15); }
+.confirmar-titulo + .confirmar-item { border-top: 0; }
+.confirmar-info { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; }
+.confirmar-info b { font-size: 15px; font-weight: 620; }
+.confirmar-info span { font-size: 12.5px; color: var(--muted); }
+.confirmar-botoes { display: flex; gap: 8px; margin-top: 9px; }
+.confirmar-botoes .btn { flex: 1; }
+
+/* Faixa de quando acontece, no detalhe da diária */
+.quando-banner { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 11px 14px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line2); font-size: 14.5px; font-weight: 580; }
+.quando-banner.grupo-hoje { background: var(--text); border-color: var(--text); color: #000; }
+.quando-banner.fase-emBreve, .quando-banner.fase-comecou { background: var(--amber); border-color: var(--amber); color: #000; }
+.quando-banner.passou { background: rgba(245, 196, 81, .07); border-color: rgba(245, 196, 81, .35); color: var(--amber); font-weight: 500; }
+.quando-banner .ico { flex-shrink: 0; }
+
+@media (prefers-reduced-motion: reduce) { .pulso { animation: none; } }
 
 @media (max-width: 370px) {
   .big { font-size: 32px; }

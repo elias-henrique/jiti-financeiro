@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Teste de atualização: Jiti Financeiro</title>
+<style>body{background:#000;color:#eee;font:14px monospace;padding:16px}</style></head>
+<body>
+<p>Abra com um perfil de navegador LIMPO: este teste APAGA o banco local do app e cria um banco no formato antigo.</p>
+<pre id="out">rodando…</pre>
+<script type="module">
+// Simula quem já usava o app: um banco na versão 1 (sem a tabela categories), com os cadastros que a versão
+// antiga criava sozinha e despesas com a categoria em texto. Depois abre com o código atual e confere que
+// nada foi perdido e que tudo foi convertido.
+const linhas = [];
+let falhas = 0;
+const confere = (nome, obtido, esperado) => {
+  const certo = JSON.stringify(obtido) === JSON.stringify(esperado);
+  if (!certo) falhas++;
+  linhas.push(`${certo ? 'OK  ' : 'FAIL'} ${nome}${certo ? '' : `  → obtido ${JSON.stringify(obtido)}, esperado ${JSON.stringify(esperado)}`}`);
+};
+const pedido = requisicao => new Promise((resolve, reject) => { requisicao.onsuccess = () => resolve(requisicao.result); requisicao.onerror = () => reject(requisicao.error); });
+
+const TABELAS_DA_VERSAO_1 = ['settings', 'sources', 'events', 'incomes', 'allocations', 'expenses', 'bills', 'moves', 'investments', 'audit'];
+const DADOS_ANTIGOS = {
+  settings: [{ id: 'main', saldoInicial: 50000, metaReserva: 300000, metaInvestMensal: 0, investPadraoId: null, lastBackup: null, createdAt: '2026-01-01T10:00:00.000Z' }],
+  sources: [
+    { id: 'garcom', nome: 'Garçom', tipo: 'diaria', diaria: 15000, cor: '#a78bfa', ativo: true, ordem: 0 },
+    { id: 'entregas', nome: 'Entregas', tipo: 'periodico', cor: '#60a5fa', ativo: true, ordem: 1 },
+    { id: 'outros', nome: 'Outras rendas', tipo: 'outro', cor: '#2dd4bf', ativo: true, ordem: 2 },
+  ],
+  allocations: [
+    { id: 'dizimo', nome: 'Dízimo', pct: 10, destino: 'separado', cor: '#fbbf24', ativo: true, ordem: 0 },
+    { id: 'reserva', nome: 'Reserva de emergência', pct: 10, destino: 'reserva', cor: '#5ee49a', ativo: true, ordem: 1 },
+  ],
+  events: [
+    { id: 'ev-antigo', nome: 'Casamento', data: '2026-02-14', diaria: 15000, extras: [{ desc: 'Gorjeta', valor: 2000 }], status: 'realizado' },
+    { id: 'ev-novo', sourceId: 'garcom', nome: 'Formatura', data: '2026-03-01', diaria: 15000, extras: [], status: 'realizado' },
+  ],
+  incomes: [
+    { id: 'g1', sourceId: 'garcom', eventId: 'ev-antigo', valor: 17000, data: '2026-02-15', status: 'recebido', dist: [{ allocId: 'dizimo', nome: 'Dízimo', pct: 10, valor: 1700 }, { allocId: 'reserva', nome: 'Reserva de emergência', pct: 10, valor: 1700 }] },
+    { id: 'g2', sourceId: 'entregas', valor: 40000, data: '2026-03-10', status: 'pendente', descricao: 'Semana 10' },
+  ],
+  expenses: [
+    { id: 'academia', nome: 'Academia', valor: 9000, categoria: 'Saúde', inicio: '2026-01-31', freq: 'mensal', conta: 'livre', essencial: true, ativo: true, geradoAte: '2026-03-31' },
+    { id: 'mae', nome: 'Casa da mãe', valor: 20000, categoria: 'Família', inicio: '2026-01-05', freq: 'mensal', conta: 'livre', essencial: true, ativo: true, geradoAte: '2026-03-05' },
+  ],
+  bills: [
+    { id: 'academia_2026-01-31', expenseId: 'academia', nome: 'Academia', valor: 9000, venc: '2026-01-31', status: 'paga', pagoEm: '2026-01-31', pagoValor: 9000, conta: 'livre', categoria: 'Saúde' },
+    { id: 'mae_2026-01-05', expenseId: 'mae', nome: 'Casa da mãe', valor: 20000, venc: '2026-01-05', status: 'pendente', conta: 'livre', categoria: 'família' },
+  ],
+  moves: [{ id: 'm1', tipo: 'res-dep', valor: 10000, data: '2026-02-20', de: 'livre', para: 'reserva' }],
+  investments: [],
+  audit: [{ id: 'a1', ts: '2026-01-01T10:00:00.000Z', msg: 'Aplicativo configurado' }],
+};
+
+async function rodar() {
+  // 1. Banco no formato antigo (versão 1)
+  await pedido(indexedDB.deleteDatabase('jiti-financeiro'));
+  const abrir = indexedDB.open('jiti-financeiro', 1);
+  abrir.onupgradeneeded = () => { for (const tabela of TABELAS_DA_VERSAO_1) abrir.result.createObjectStore(tabela, { keyPath: 'id' }); };
+  const antigo = await pedido(abrir);
+  const transacao = antigo.transaction(TABELAS_DA_VERSAO_1, 'readwrite');
+  for (const tabela of TABELAS_DA_VERSAO_1) for (const registro of DADOS_ANTIGOS[tabela]) transacao.objectStore(tabela).put(registro);
+  await new Promise((resolve, reject) => { transacao.oncomplete = resolve; transacao.onerror = () => reject(transacao.error); });
+  antigo.close();
+
+  // 2. Abre com o código atual
+  const estado = await import('../js/dados/estado.js');
+  const financas = await import('../js/financas/index.js');
+  await estado.carregar();
+  const { listar, obter } = estado;
+
+  // 3. Nada perdido
+  for (const tabela of TABELAS_DA_VERSAO_1.filter(tabela => tabela !== 'audit')) confere(`${tabela}: todos os registros mantidos`, listar(tabela).map(registro => registro.id).sort(), DADOS_ANTIGOS[tabela].map(registro => registro.id).sort());
+  confere('configurações mantidas', [estado.configuracoes().saldoInicial, estado.configuracoes().metaReserva], [50000, 300000]);
+  confere('fontes e separação antigas continuam (o usuário decide se exclui)', [financas.listarFontes().map(fonte => fonte.nome), financas.percentualAtivo()], [['Garçom', 'Entregas', 'Outras rendas'], 20]);
+  confere('valores e separações dos ganhos mantidos', [obter('incomes', 'g1').valor, obter('incomes', 'g1').dist.map(parte => parte.valor), obter('incomes', 'g2').status], [17000, [1700, 1700], 'pendente']);
+
+  // 4. Convertido para o formato novo
+  const versao = await new Promise(resolve => { const r = indexedDB.open('jiti-financeiro'); r.onsuccess = () => { resolve([r.result.version, r.result.objectStoreNames.contains('categories')]); r.result.close(); }; });
+  confere('banco atualizado para a versão 2 com a tabela categories', versao, [2, true]);
+  confere('categorias criadas a partir do texto antigo (Família = família)', financas.listarCategoriasDeDespesa().map(categoria => categoria.nome).sort(), ['Família', 'Saúde']);
+  const nomeDaCategoria = (tabela, id) => financas.nomeDaCategoriaDeDespesa(obter(tabela, id).categoriaId);
+  confere('despesas e cobranças apontam para as categorias', [nomeDaCategoria('expenses', 'academia'), nomeDaCategoria('expenses', 'mae'), nomeDaCategoria('bills', 'academia_2026-01-31'), nomeDaCategoria('bills', 'mae_2026-01-05')], ['Saúde', 'Família', 'Saúde', 'Família']);
+  confere('o campo de texto antigo saiu', [...listar('expenses'), ...listar('bills')].some(registro => 'categoria' in registro), false);
+  confere('diária antiga sem fonte ficou ligada à fonte em que aparecia', [obter('events', 'ev-antigo').sourceId, obter('events', 'ev-novo').sourceId], ['garcom', 'garcom']);
+  confere('pagamento da diária antiga continua ligado a ela', financas.resumoDoPagamento(obter('events', 'ev-antigo')).situacao, 'pago');
+  confere('sem previsão de pagamento, o ganho antigo pendente não fica atrasado', financas.aReceber().find(item => item.id === 'g2')?.atrasado, false);
+  confere('atualização registrada no histórico', listar('audit').some(registro => registro.msg.startsWith('Dados atualizados')), true);
+  const saldo = financas.saldos();
+  confere('saldo igual ao da versão antiga (500 + 170 − 34 separados − 90 − 100 para a reserva)', saldo.livre, 50000 + 17000 - 3400 - 9000 - 10000);
+
+  // 5. Abrir de novo não muda nada
+  const quantos = estado.TABELAS.map(tabela => listar(tabela).length);
+  await estado.carregar();
+  confere('abrir de novo não duplica nem altera', estado.TABELAS.map(tabela => listar(tabela).length), quantos);
+
+  linhas.push('', falhas ? `${falhas} FALHA(S)` : 'TODOS OS TESTES DE ATUALIZAÇÃO PASSARAM');
+  document.getElementById('out').textContent = linhas.join('\n');
+  fetch('/__atualizacao', { method: 'POST', body: linhas.join('\n') }).catch(() => {});
+}
+rodar().catch(erro => {
+  const mensagem = 'ERRO: ' + erro.stack + '\n' + linhas.join('\n');
+  document.getElementById('out').textContent = mensagem;
+  fetch('/__atualizacao', { method: 'POST', body: mensagem }).catch(() => {});
+});
+</script>
+</body>
+</html>

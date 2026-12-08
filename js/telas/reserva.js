@@ -39,7 +39,7 @@ export function renderizar() {
     <div class="row-end">${campoDinheiro('meta', 'Meta da reserva', reserva.meta, 'id="reserva-meta"')}<button class="btn" data-acao="reserva-meta">Salvar</button></div>
     ${reserva.essencialPorMes ? `<p class="muted small">Suas despesas essenciais somam <b>${emReais(reserva.essencialPorMes)}/mês</b>. O recomendado é guardar de 3 a 6 meses:</p>
       <div class="row mt-xs"><button class="btn sm" data-acao="reserva-meta" data-valor="${reserva.sugestao3Meses}">3 meses · ${emReais(reserva.sugestao3Meses)}</button><button class="btn sm" data-acao="reserva-meta" data-valor="${reserva.sugestao6Meses}">6 meses · ${emReais(reserva.sugestao6Meses)}</button></div>`
-    : '<p class="muted small">Cadastre suas despesas essenciais (casa, academia, mãe…) para receber uma sugestão de meta de 3 a 6 meses.</p>'}
+    : '<p class="muted small">Cadastre suas despesas essenciais (aluguel, alimentação, contas da casa…) para receber uma sugestão de meta de 3 a 6 meses.</p>'}
   </div>
 
   <h2>Quanto guardar</h2>

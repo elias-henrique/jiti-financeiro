@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="fundo">#000000</color>
+    <!-- Fundo do ícone (o mesmo cinza-escuro da imagem da abelha) -->
+    <color name="fundo_do_icone">#31302E</color>
     <style name="TemaJiti" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/fundo</item>
         <item name="android:colorBackground">@color/fundo</item>

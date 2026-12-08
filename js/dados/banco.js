@@ -5,11 +5,12 @@
 //
 // Tabelas:
 //  settings     configurações (registro único, id = 'main')
-//  sources      fontes de renda: atividades por diária (com diária padrão), periódicas e outras
+//  sources      fontes de renda cadastradas pelo usuário (as "por diária" aparecem na agenda e têm diária padrão)
 //  events       eventos da agenda (as "diárias"): atividade, data, horário, local, diária, extras, status
 //  incomes      ganhos recebidos ou previstos; os pagamentos de um evento guardam o eventId
 //  allocations  categorias da distribuição automática (percentuais)
-//  expenses     cadastro das despesas e da recorrência
+//  categories   categorias de despesa cadastradas pelo usuário (versão 2 do banco)
+//  expenses     cadastro das despesas e da recorrência (categoriaId aponta para categories)
 //  bills        cobranças (vencimentos) geradas a partir das despesas
 //  moves        movimentações manuais (reserva, investimentos, valores separados)
 //  investments  investimentos cadastrados
@@ -19,8 +20,9 @@
 // acontecem lá, o que é instantâneo para o volume de dados de uma pessoa.
 
 const NOME_DO_BANCO = 'jiti-financeiro';
-const VERSAO_DO_BANCO = 1;
-export const TABELAS = ['settings', 'sources', 'events', 'incomes', 'allocations', 'expenses', 'bills', 'moves', 'investments', 'audit'];
+// Versão 2: nova tabela "categories". Ao abrir, o navegador cria só as tabelas que faltam; nada é apagado.
+const VERSAO_DO_BANCO = 2;
+export const TABELAS = ['settings', 'sources', 'categories', 'events', 'incomes', 'allocations', 'expenses', 'bills', 'moves', 'investments', 'audit'];
 
 let conexao;
 
@@ -31,7 +33,12 @@ export function abrirBanco() {
       const banco = pedido.result;
       for (const tabela of TABELAS) if (!banco.objectStoreNames.contains(tabela)) banco.createObjectStore(tabela, { keyPath: 'id' });
     };
-    pedido.onsuccess = () => { conexao = pedido.result; resolve(conexao); };
+    pedido.onsuccess = () => {
+      conexao = pedido.result;
+      // Outra aba abriu uma versão mais nova do app: libera o banco para ela atualizar e recarrega esta aba
+      conexao.onversionchange = () => { conexao.close(); location.reload(); };
+      resolve(conexao);
+    };
     pedido.onerror = () => reject(pedido.error);
   });
 }
