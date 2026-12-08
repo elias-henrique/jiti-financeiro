@@ -409,3 +409,24 @@ button.pendente-main { border: 0; background: none; font: inherit; color: inheri
   .grid3 .stat .val { font-size: 14px; }
   .stat .val { font-size: 17px; }
 }
+
+/* Atualização do app: aviso no início, tela da atualização e ponto verde na aba Mais */
+.tab-badge.verde { background: var(--green); }
+.card.atualizacao-nova { border-color: rgba(94, 228, 154, .45); background: linear-gradient(180deg, rgba(94, 228, 154, .1), var(--card)); margin-bottom: 14px; }
+.atualizacao-topo { display: flex; align-items: center; gap: 12px; }
+.atualizacao-topo b { font-size: 17px; }
+.atualizacao-ico { width: 46px; height: 46px; border-radius: 50%; background: rgba(94, 228, 154, .15); color: var(--green); display: grid; place-items: center; flex-shrink: 0; }
+.link-novidades { display: block; text-align: center; margin-top: 12px; color: var(--muted); font-size: 14px; text-underline-offset: 3px; }
+.versao-card { display: flex; align-items: center; gap: 14px; }
+.versao-card img { border-radius: 14px; flex-shrink: 0; }
+.novidades h4 { font-size: 15px; margin: 16px 0 6px; }
+.novidades h4:first-child { margin-top: 0; }
+.novidades p { font-size: 14.5px; color: var(--muted); margin: 6px 0; }
+.novidades ul { padding-left: 18px; margin: 4px 0 8px; }
+.novidades li { font-size: 14.5px; margin: 5px 0; color: #d4d4d8; }
+.etiqueta-nova { background: var(--green); color: #000; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; }
+
+/* Olhinho: esconder e mostrar os valores */
+.hero-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -8px -8px 0 0; }
+.icon-btn.olho { color: var(--muted); }
+.icon-btn.olho[aria-pressed="true"] { color: var(--text); }

@@ -5,7 +5,7 @@
 import { listar, obter, salvar } from '../dados/estado.js';
 import { FUNCOES_COMUNS, listarPessoas, nomeDaPessoa, pessoaPeloNome, corDaPessoa, inicialDaPessoa, diaPago, diasDaPessoa, diasAPagarDaPessoa, jaMarcado, grupoDaData, resumoDosDiaristas } from '../financas/index.js';
 import { emReais, quantidade, hoje, formatarData, formatarDiaMes, dataPorExtenso, diaRelativo, inicioDoMes, somarMeses, fimDoMes, lerDataIso, doisDigitos, MESES, gerarId, escaparHtml, lerDinheiro, paraCampoDeDinheiro, somar } from '../utilidades.js';
-import { registrarAcoes, abrirFolha, avisar, confirmar, campoTexto, campoDinheiro, caixaDeMarcacao, etiqueta, vazio, icone, linhaDeValor } from '../interface/index.js';
+import { registrarAcoes, abrirFolha, avisar, confirmar, campoTexto, campoDinheiro, caixaDeMarcacao, etiqueta, vazio, icone, linhaDeValor, botaoDosValores } from '../interface/index.js';
 
 const INICIAIS_DOS_DIAS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 /** Grupos da lista de próximos dias (hoje tem seção própria) */
@@ -83,7 +83,7 @@ export function renderizar() {
   const pessoas = listarPessoas();
   if (!pessoas.length && !listar('workdays').length) return telaDeBoasVindas();
   const resumo = resumoDosDiaristas(), dataHoje = hoje();
-  return `<div class="top"><h1 class="grow">Gerenciar Diárias</h1></div>
+  return `<div class="top"><h1 class="grow">Gerenciar Diárias</h1>${botaoDosValores()}</div>
   <p class="muted mb">Quem trabalha para você por dia, quando vem e quanto pagar.</p>
   <button class="btn primary block grande" data-acao="trabalho-novo">${icone('adicionar', 22)} Marcar diária</button>
 

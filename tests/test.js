@@ -9,6 +9,10 @@ import {
   listarPessoas, pessoaPeloNome, grupoDaData, resumoDosDiaristas, diasAPagarDaPessoa, jaMarcado, extrato,
 } from '../js/financas/index.js';
 import { lerDinheiro, somarMeses, hoje, somarDias, somar, moverNaOrdem, periodo, fimDoMes } from '../js/utilidades.js';
+import { compararVersoes, lerVersaoPublicada, situacaoDaAtualizacao, novidadesEmHtml, procurarAtualizacao } from '../js/atualizacao.js';
+import { VERSAO_DO_APP } from '../js/versao.js';
+import { esconderValores } from '../js/interface/privacidade.js';
+import { emReais, emReaisCurto } from '../js/utilidades.js';
 
 const linhas = [];
 let falhas = 0;
@@ -288,6 +292,34 @@ async function rodar() {
   confere('aviso de diária a pagar: só quem já trabalhou antes de hoje', avisos().filter(aviso => aviso.titulo === 'Diária a pagar').map(aviso => [aviso.texto, aviso.valor]), [['João', 15000]]);
   const previsaoComDiaristas = previsaoDoMes(), aPagarNoMes = somar(diasDoTeste.filter(dia => dia.status !== 'pago' && dia.data <= fimDoMes(dataHoje)), dia => dia.valor);
   confere('previsão do mês desconta as diárias a pagar', [previsaoComDiaristas.totalDiariasAPagar, previsaoComDiaristas.estimado], [aPagarNoMes, 85000 - aPagarNoMes]);
+
+  // ---- Atualizador: versão publicada no GitHub (fetch simulado) ----
+  confere('versões: mais nova, mais velha e iguais', [compararVersoes('1.2.0', '1.1.0'), compararVersoes('v1.10.0', '1.9.9'), compararVersoes('1.2.0', '1.3.0'), compararVersoes('1.2', 'v1.2.0')], [1, 1, -1, 0]);
+  const linkDoApk = 'https://github.com/elias-henrique/jiti-financeiro/releases/download/v99.1.0/jiti-financeiro-v99.1.0.apk';
+  const release = { tag_name: 'v99.1.0', html_url: 'https://github.com/elias-henrique/jiti-financeiro/releases/tag/v99.1.0', body: '## Novidades\n- Coisa **nova**', published_at: '2026-12-10T12:00:00Z',
+    assets: [{ name: 'notas.txt', browser_download_url: 'https://github.com/x/notas.txt', size: 10 }, { name: 'jiti-financeiro-v99.1.0.apk', browser_download_url: linkDoApk, size: 1450000 }] };
+  confere('lê a versão publicada: versão, APK, página, novidades e data', lerVersaoPublicada(release),
+    { versao: '99.1.0', apk: linkDoApk, tamanho: 1450000, pagina: release.html_url, notas: release.body, publicadaEm: '2026-12-10' });
+  confere('APK de fora do GitHub é ignorado', lerVersaoPublicada({ ...release, assets: [{ name: 'x.apk', browser_download_url: 'https://exemplo.com/x.apk' }] }).apk, '');
+  confere('novidades viram HTML seguro (títulos, listas, negrito, itálico)', novidadesEmHtml('## Novidades\n- Coisa **nova** e *simples*\n\n<script>x</script>'), '<h4>Novidades</h4><ul><li>Coisa <b>nova</b> e <i>simples</i></li></ul><p>&lt;script&gt;x&lt;/script&gt;</p>');
+  const fetchOriginal = window.fetch;
+  let pedidosAoGitHub = 0;
+  window.fetch = async () => { pedidosAoGitHub++; return { ok: true, json: async () => release }; };
+  localStorage.removeItem('jiti-atualizacao');
+  confere('procurar: acha a versão nova no GitHub', [await procurarAtualizacao(), situacaoDaAtualizacao().disponivel, situacaoDaAtualizacao().ultima.versao], [{ ok: true, mudou: true }, true, '99.1.0']);
+  confere('procura automática espera 6 horas para perguntar de novo', [await procurarAtualizacao(), pedidosAoGitHub], [{ ok: true, mudou: false }, 1]);
+  window.fetch = async () => ({ ok: true, json: async () => ({ ...release, tag_name: 'v' + VERSAO_DO_APP }) });
+  confere('mesma versão instalada: nada para baixar', [await procurarAtualizacao({ forcar: true }), situacaoDaAtualizacao().disponivel], [{ ok: true, mudou: true }, false]);
+  window.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  confere('sem internet: não quebra e mantém o que já sabia', [await procurarAtualizacao({ forcar: true }), situacaoDaAtualizacao().ultima.versao], [{ ok: false, mudou: false }, VERSAO_DO_APP]);
+  window.fetch = fetchOriginal;
+  localStorage.removeItem('jiti-atualizacao');
+
+  // ---- Olhinho: esconder os valores ----
+  const caixa = document.createElement('div');
+  caixa.innerHTML = `<b>${emReais(123456)}</b> e ${emReais(-5000)} · ${emReaisCurto(1250000)} · 25% · R$ (sem valor) · 3 dias<svg><title>Ganhos: ${emReais(990)}</title></svg>`;
+  esconderValores(caixa);
+  confere('olhinho: valores em reais viram "R$ ••••" e o resto do texto fica', caixa.textContent, 'R$ •••• e R$ •••• · R$ •••• · 25% · R$ (sem valor) · 3 diasGanhos: R$ ••••');
 
   linhas.push('', falhas ? `${falhas} FALHA(S)` : 'TODOS OS TESTES PASSARAM');
   document.getElementById('out').innerHTML = linhas.map(linha => `<span class="${linha.startsWith('FAIL') ? 'fail' : 'ok'}">${linha}</span>`).join('\n');

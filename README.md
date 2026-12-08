@@ -5,7 +5,7 @@ Aplicativo pessoal de finanças para qualquer tipo de trabalhador: quem recebe p
 - **Feito para ser simples:** botões grandes, palavras do dia a dia e nada de menus complicados, para quem não tem costume com aplicativos.
 - **Nada vem cadastrado.** Não há profissão, fonte de renda nem categoria de despesa pré-definida: cada pessoa cadastra as suas em **Mais → Minhas configurações**. Na primeira abertura, a tela inicial mostra os primeiros passos.
 
-- Funciona **offline**, sem login, sem nuvem e sem APIs.
+- Funciona **offline**, sem login e sem nuvem. A internet só é usada pelo APK para procurar uma versão nova do app no GitHub.
 - Os dados ficam **só no aparelho** (banco local IndexedDB).
 - Não usa nenhuma biblioteca externa: é HTML, CSS e JavaScript puro, por isso é leve e abre rápido.
 - É instalável na tela inicial do celular (PWA) e abre em tela cheia, como um app.
@@ -24,6 +24,14 @@ A aba **Diaristas** abre a tela **Gerenciar Diárias**:
 
 Em **Minhas configurações → Abas do aplicativo**, cada aba tem um botão para mostrar ou esconder: Agenda, Ganhos, Despesas, Gerenciar Diárias (aba Diaristas) e Mais. O Início sempre aparece. Esconder uma aba não apaga nada: ela continua em **Mais → Abas escondidas**.
 
+## Esconder os valores (olhinho)
+
+Como nos apps de banco, o **olhinho** ao lado do "Saldo disponível" (e no alto das abas Agenda, Ganhos, Despesas, Diaristas e Mais) esconde todos os valores das telas: saldos, ganhos, despesas, diárias, gráficos. Eles aparecem como **R$ ••••**. Tocar de novo mostra os valores.
+
+- A escolha fica guardada no aparelho e continua valendo quando o app é aberto de novo.
+- O que a pessoa abre de propósito (formulários, detalhes, pagamentos) continua mostrando os valores, para conferir e editar.
+- Nada muda nos dados: o registro de alterações e o backup guardam os valores reais.
+
 ## Como usar no celular
 
 O app precisa ser aberto uma vez por um endereço `https://` (ou `localhost`). Depois de instalado, funciona sem internet.
@@ -34,7 +42,7 @@ O app precisa ser aberto uma vez por um endereço `https://` (ou `localhost`). D
 
 ## APK para Android
 
-A pasta `android/` gera um APK com o app inteiro dentro. Ele funciona sem servidor e sem internet: nem pede a permissão de internet.
+A pasta `android/` gera um APK com o app inteiro dentro. Ele funciona sem servidor e sem internet; com internet, ele também avisa quando sai uma versão nova (veja **Atualizações**).
 
 ```bash
 bash android/compilar.sh             # gera android/build/jiti-financeiro.apk
@@ -43,6 +51,7 @@ bash android/compilar.sh --instalar  # gera e instala no celular conectado por U
 
 - **Requisitos:** JDK 17 e Android SDK (build-tools 34 + platform 34). O script os procura em `JAVA_HOME` e `ANDROID_HOME`; se não achar, usa `E:\Dev`.
 - **Chave de assinatura:** a primeira compilação cria `android/jiti.keystore`. **Guarde esse arquivo.** Sem ele não é possível atualizar o app instalado; seria preciso desinstalar, e isso apaga os dados do celular.
+- **Versão:** o número vem de `js/versao.js` (`VERSAO_DO_APP`). O mesmo número é o que o atualizador compara com o GitHub.
 - **Atualizar:** é só compilar e instalar de novo. Os dados continuam no celular.
 - **Ícone do APK:** fica em `android/res/mipmap-xxxhdpi` (`ic_launcher.png` para Android 7 e `ic_launcher_frente.png`, a frente do ícone adaptável do Android 8+, com fundo `#31302E`).
 - **Backup no APK:** Exportar salva em Downloads; Compartilhar abre a janela de envio do Android.
@@ -50,7 +59,25 @@ bash android/compilar.sh --instalar  # gera e instala no celular conectado por U
   - Na primeira vez, o Android 13 ou mais novo pergunta se o app pode mostrar notificações.
   - Os lembretes são refeitos sozinhos quando o celular reinicia ou o app é atualizado.
   - Em alguns celulares, como os Xiaomi, é preciso permitir o **início automático** do app e tirar a economia de bateria dele. Sem isso, o sistema pode segurar os avisos.
-  - Permissões usadas: notificações, alarmes exatos e iniciar com o celular. O app continua sem a permissão de internet.
+  - Permissões usadas: notificações, alarmes exatos, iniciar com o celular e internet (só para procurar atualizações).
+
+## Atualizações
+
+O APK procura sozinho uma versão nova na última release do GitHub (`elias-henrique/jiti-financeiro`, que precisa continuar **público** para o app conseguir ver as versões sem login):
+
+- Procura ao abrir o app e ao voltar para ele, no máximo a cada 6 horas, e só se houver internet. Sem internet, nada muda.
+- Quando a versão publicada é mais nova que a instalada, o início mostra **Nova atualização disponível** com o botão **Atualizar agora**, que baixa o APK novo pelo navegador do celular. A aba Mais ganha um ponto verde.
+- Em **Mais → Atualização do app** aparecem a versão instalada, o botão **Procurar atualização**, os 3 passos para instalar e o que mudou (o texto da release).
+- O APK novo é assinado com a mesma chave (`android/jiti.keystore`), então a instalação atualiza o app e mantém os dados.
+- No navegador (PWA) o atualizador não aparece: lá o service worker já traz a versão nova sozinho.
+
+### Publicar uma versão nova
+
+1. Aumente `VERSAO_DO_APP` em `js/versao.js` (por exemplo, `1.3.0`) e a `VERSAO` do `sw.js`.
+2. Gere o APK: `bash android/compilar.sh`.
+3. No GitHub, crie uma release com a etiqueta `v1.3.0` e anexe o APK (o nome do arquivo precisa terminar em `.apk`). O texto da release aparece no app como "O que mudou".
+
+Quem tem o app instalado recebe o aviso na próxima vez que abrir com internet. Versões do APK anteriores à 1.2.0 não têm o atualizador: elas precisam receber a 1.2.0 uma vez, à mão.
 
 ## Como rodar no computador
 
@@ -82,6 +109,8 @@ js/app.js              inicialização e navegação entre as telas (#/tela/par�
 js/utilidades.js       dinheiro, datas, períodos e textos
 js/cores.js            cores usadas pelo JavaScript (as mesmas do tema)
 js/celular.js          ponte com o APK (window.JitiAndroid): envia os lembretes ao Android
+js/versao.js           versão do app (a mesma do APK)
+js/atualizacao.js      atualizador do APK: procura a última release no GitHub
 
 js/dados/              guarda e lê os dados
   banco.js             banco local (tabelas no IndexedDB)
@@ -103,6 +132,7 @@ js/financas/           regras e cálculos, sem nada de tela
 js/interface/          peças reutilizadas pelas telas
   icones.js            ícones em SVG
   abas.js              abas da barra de baixo e quais estão escondidas
+  privacidade.js       olhinho: esconder e mostrar os valores
   acoes.js             cliques e mudanças (data-acao, data-ao-mudar)
   folhas.js            folhas que sobem de baixo, confirmação e aviso
   componentes.js       campos, cartões, seletor de período
@@ -111,7 +141,7 @@ js/interface/          peças reutilizadas pelas telas
 
 js/telas/              uma tela por arquivo (início, agenda, evento, ganhos, despesas,
                        diaristas, reserva, investimentos, distribuição, extrato, fontes,
-                       categorias, configurações…)
+                       categorias, configurações, atualização…)
 tests/                 testes automatizados (abrir em um navegador com perfil limpo):
   test.html            regras financeiras
   ui-test.html         interface: clica, preenche e confere o resultado no banco
@@ -167,4 +197,4 @@ Ao abrir, o app converte sozinho os dados antigos, sem apagar nada (`atualizarDa
 
 ### Ao publicar uma atualização
 
-Aumente `VERSAO` em `sw.js` e, se criar um arquivo novo, inclua-o na lista `ARQUIVOS`. Os celulares baixam a versão nova e o app recarrega sozinho uma vez.
+Aumente `VERSAO` em `sw.js` e, se criar um arquivo novo, inclua-o na lista `ARQUIVOS`. No navegador, a versão nova é baixada e o app recarrega sozinho uma vez. Para o APK, veja **Publicar uma versão nova**.

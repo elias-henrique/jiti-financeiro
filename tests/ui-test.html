@@ -362,7 +362,10 @@ async function rodar() {
   await irPara('#/configuracoes');
   interruptorDaAba('diaristas').click();
   await aguardar(() => !$('#tabbar [data-aba="diaristas"]'));
+  await irPara('#/inicio');
+  confere('sem a aba Diaristas, o início não mostra quem trabalha hoje', !$('#view').textContent.includes('Trabalham para você hoje') && !$$('[data-acao="trabalho-abrir"]').length);
   await irPara('#/agenda');
+  confere('sem a aba Diaristas, a agenda não mostra os diaristas (lista, pontos, legenda e total do mês)', !$$('[data-acao="trabalho-abrir"]').length && !$('.linha-diaristas') && !$('#view').textContent.includes('Diaristas') && !$('#view').textContent.includes('diarista'), texto($('#view')).slice(0, 300));
   botaoNovaDiaria().click();
   folha = await folhaDoTopo();
   confere('sem a aba Diaristas, "+ Diária" vai direto para a diária própria', folha.textContent.includes('Nova diária') && !folha.textContent.includes('O que você quer marcar'), folha.textContent.slice(0, 80));
@@ -373,6 +376,56 @@ async function rodar() {
   await aguardar(() => $('#tabbar [data-aba="ganhos"]'));
   interruptorDaAba('diaristas').click();
   confere('mostrar de novo devolve as abas na ordem', await aguardar(() => $$('#tabbar [data-aba]').map(aba => aba.dataset.aba).join(',') === 'inicio,agenda,ganhos,despesas,diaristas,mais'), $$('#tabbar [data-aba]').map(aba => aba.dataset.aba).join(','));
+
+  // 7d. Atualizador (só no APK): aviso no início, ponto na aba Mais, tela da atualização e "Procurar atualização"
+  const versaoInstalada = (await import('../js/versao.js')).VERSAO_DO_APP;
+  const linkDoApk = 'https://github.com/elias-henrique/jiti-financeiro/releases/download/v99.0.0/jiti-financeiro-v99.0.0.apk';
+  await irPara('#/mais');
+  confere('no navegador não aparece o atualizador do APK', !$('#view a[href="#/atualizacao"]') && !$('#tabbar .tab-badge.verde'));
+  janela().JitiAndroid = { agendarLembretes() {}, notificacoesPermitidas: () => true, abrirAjustesDeNotificacao() {}, testarLembrete() {} };
+  janela().localStorage.setItem('jiti-atualizacao', JSON.stringify({ verificadoEm: Date.now(), tentouEm: Date.now(),
+    ultima: { versao: '99.0.0', apk: linkDoApk, tamanho: 1500000, pagina: 'https://github.com/elias-henrique/jiti-financeiro/releases/tag/v99.0.0', notas: '## Novidades\n- Atualizador **novo**', publicadaEm: '2026-12-10' } }));
+  await irPara('#/inicio');
+  const avisoDaVersao = await aguardar(() => $('.atualizacao-nova'));
+  confere('início avisa "Nova atualização disponível" com a versão', !!avisoDaVersao && texto(avisoDaVersao).includes('Nova atualização disponível') && texto(avisoDaVersao).includes('Versão 99.0.0'), avisoDaVersao && texto(avisoDaVersao));
+  confere('"Atualizar agora" leva direto ao APK novo no GitHub', avisoDaVersao?.querySelector('a.btn')?.getAttribute('href') === linkDoApk);
+  confere('ponto verde na aba Mais', !!$('#tabbar [data-aba="mais"] .tab-badge.verde'));
+  await irPara('#/mais');
+  const itemDaAtualizacao = $('#view a[href="#/atualizacao"]');
+  confere('Planejamento mostra "Atualização do app" com "Nova"', !!itemDaAtualizacao && texto(itemDaAtualizacao).includes('99.0.0') && texto(itemDaAtualizacao).includes('Nova'), itemDaAtualizacao && texto(itemDaAtualizacao));
+  await irPara('#/atualizacao');
+  confere('tela da atualização: baixar, como atualizar e o que mudou', $('#view a.btn.primary')?.getAttribute('href') === linkDoApk && $('#view').textContent.includes('Como atualizar') && $('.novidades li b')?.textContent === 'novo');
+  const fetchOriginal = janela().fetch;
+  janela().fetch = async () => ({ ok: true, json: async () => ({ tag_name: 'v' + versaoInstalada, html_url: 'https://github.com/elias-henrique/jiti-financeiro/releases/latest', body: '', assets: [{ name: 'jiti.apk', browser_download_url: 'https://github.com/elias-henrique/jiti-financeiro/releases/download/v1/jiti.apk', size: 1 }] }) });
+  $('[data-acao="atualizacao-procurar"]').click();
+  confere('"Procurar atualização" sem versão nova: "Você já está com a versão mais nova"', await aguardar(() => texto($('#toast')).includes('versão mais nova') && $('#view').textContent.includes('Você está com a versão mais nova')), textoDoAviso());
+  await irPara('#/inicio');
+  confere('sem versão nova, o aviso e o ponto somem', !$('.atualizacao-nova') && !$('#tabbar [data-aba="mais"] .tab-badge'));
+  janela().fetch = async () => { throw new TypeError('Failed to fetch'); };
+  await irPara('#/atualizacao');
+  $('[data-acao="atualizacao-procurar"]').click();
+  confere('sem internet: pede para conferir a internet', await aguardar(() => texto($('#toast')).includes('Confira a internet')), textoDoAviso());
+  janela().fetch = fetchOriginal;
+  delete janela().JitiAndroid;
+  janela().localStorage.removeItem('jiti-atualizacao');
+
+  // 7e. Olhinho: esconde e mostra os valores em todas as telas (as folhas abertas continuam mostrando)
+  const temValor = () => /R\$\s?\d/.test(texto($('#view')));
+  await irPara('#/inicio');
+  confere('início com os valores à mostra e o olhinho no saldo', temValor() && !!$('.hero [data-acao="valores-alternar"]'));
+  $('.hero [data-acao="valores-alternar"]').click();
+  confere('olhinho esconde os valores do início ("R$ ••••")', await aguardar(() => !temValor() && texto($('.hero .big')) === 'R$ ••••'), texto($('.hero')));
+  confere('avisa "Valores escondidos"', textoDoAviso().includes('Valores escondidos'), textoDoAviso());
+  await irPara('#/ganhos');
+  confere('valores continuam escondidos nas outras telas', !temValor() && texto($('#view')).includes('R$ ••••'));
+  await irPara('#/diaristas');
+  (await aguardar(() => $('[data-acao="pessoa-abrir"]'))).click();
+  folha = await folhaDoTopo();
+  confere('folha aberta pela pessoa mostra os valores', /R\$\s?\d/.test(texto(folha)), texto(folha).slice(0, 120));
+  folha.querySelector('.sheet-x').click();
+  await folhasFechadas();
+  $('#view [data-acao="valores-alternar"]').click();
+  confere('olhinho do cabeçalho mostra os valores de novo', await aguardar(() => temValor() && textoDoAviso().includes('Valores à mostra')), textoDoAviso());
 
   // 8. Confere no banco (instância separada do estado)
   const estado = await import('../js/dados/estado.js');
@@ -389,7 +442,7 @@ async function rodar() {
   confere('saldo disponível = 50 + 300 − 90 − 100 (diária paga)', saldo.livre === 5000 + 30000 - 9000 - 10000, saldo.livre);
 
   // 9. Todas as telas desenham sem erro e sem travessão
-  for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'diaristas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'categorias', 'configuracoes', 'registro']) {
+  for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'diaristas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'categorias', 'configuracoes', 'registro', 'atualizacao']) {
     await irPara('#/' + tela);
     const conteudo = $('#view').textContent;
     confere('tela ' + tela, !conteudo.includes('Erro ao exibir') && conteudo.length > 50 && (tela === 'registro' || !conteudo.includes('—')));

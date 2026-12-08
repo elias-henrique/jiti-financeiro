@@ -2,7 +2,7 @@
 import { listar, obter, salvar } from '../dados/estado.js';
 import { listarFontes, fontesParaEscolher, nomeDaFonte, corDaFonte, aReceber, resumoDoPagamento, prepararGanho, situacaoDaReserva, corDaCategoria, categoriasAtivas } from '../financas/index.js';
 import { emReais, emPercentual, quantidade, formatarData, formatarDiaMes, hoje, periodo, dentroDoPeriodo, somarDias, inicioDaSemana, doisDigitos, MESES, gerarId, escaparHtml, lerDinheiro, somar } from '../utilidades.js';
-import { registrarAcoes, abrirFolha, confirmar, avisar, atualizarTela, seletorDePeriodo, acoesDoPeriodo, vazio, linhaDeValor, icone, campoDinheiro, campoTexto, opcoesSegmentadas, caixaDeMarcacao, botaoAdicionar, seletorDeOpcoes, acrescentarOpcao, etiquetaDeSituacao } from '../interface/index.js';
+import { registrarAcoes, abrirFolha, confirmar, avisar, atualizarTela, seletorDePeriodo, acoesDoPeriodo, vazio, linhaDeValor, icone, campoDinheiro, campoTexto, opcoesSegmentadas, caixaDeMarcacao, botaoAdicionar, seletorDeOpcoes, acrescentarOpcao, etiquetaDeSituacao, botaoDosValores } from '../interface/index.js';
 import { abrirFormularioDeFonte } from './fontes.js';
 
 const filtros = { periodo: 'mes', referencia: hoje(), fonte: 'todas' };
@@ -74,7 +74,7 @@ export function renderizar() {
   const totalRecebido = somar(recebidos, ganho => ganho.valor), totalAReceber = somar(pendentes, item => item.valor);
   const atrasados = pendentes.filter(item => item.atrasado);
 
-  return `<div class="top"><h1 class="grow">Ganhos</h1>${botaoAdicionar('ganhos-novo', 'Ganho')}</div>
+  return `<div class="top"><h1 class="grow">Ganhos</h1>${botaoDosValores()}${botaoAdicionar('ganhos-novo', 'Ganho')}</div>
   ${fontes.length > 1 ? `<div class="chips mb">${[['todas', 'Todas as fontes'], ...fontes.map(fonte => [fonte.id, fonte.nome])].map(([valor, rotulo]) =>
     `<button class="chip ${filtros.fonte === valor ? 'on' : ''}" data-acao="ganhos-fonte" data-valor="${valor}">${escaparHtml(rotulo)}</button>`).join('')}</div>` : ''}
   ${!fontes.length ? `<a class="alert info mb" href="#/fontes">${icone('info', 17)}<span class="alert-main"><span class="alert-texto">Cadastre suas fontes de renda</span><span class="alert-detalhe">Ex.: diárias, salário, entregas. Assim você sabe de onde vem cada ganho.</span></span></a>` : ''}

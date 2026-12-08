@@ -30,9 +30,11 @@ if [ ! -f "$CHAVE" ]; then
     -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Jiti Financeiro" >/dev/null
 fi
 
-# Versão: código pela data e hora da compilação (sempre maior que a anterior, para o Android aceitar a atualização)
+# Versão: o nome vem de js/versao.js (o mesmo que o atualizador do app compara com o GitHub);
+# o código é a data e hora da compilação (sempre maior que o anterior, para o Android aceitar a atualização)
 VERSAO_CODIGO="$(date +%y%m%d%H)"
-VERSAO_NOME="${VERSAO:-1.0.$(date +%Y%m%d.%H%M)}"  # para uma release: VERSAO=1.2.0 bash android/compilar.sh
+VERSAO_NOME="$(sed -n "s/.*VERSAO_DO_APP = '\([^']*\)'.*/\1/p" "$RAIZ/js/versao.js")"
+[ -n "$VERSAO_NOME" ] || { echo "Não achei VERSAO_DO_APP em js/versao.js"; exit 1; }
 
 echo "1/6 Copiando o app web"
 rm -rf "$SAIDA"

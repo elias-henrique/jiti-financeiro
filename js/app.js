@@ -1,9 +1,10 @@
 // Inicialização e navegação do aplicativo. As telas são escolhidas pelo endereço: #/tela/parâmetro.
 import { carregar, aoMudar, salvar } from './dados/estado.js';
 import { cobrancasAGerar, contagemDaAgenda } from './financas/index.js';
-import { definirRenderizador, fecharTodasAsFolhas, icone, abasVisiveis } from './interface/index.js';
+import { definirRenderizador, fecharTodasAsFolhas, icone, abasVisiveis, valoresOcultos, esconderValores } from './interface/index.js';
 import { escaparHtml } from './utilidades.js';
 import { sincronizarLembretes } from './celular.js';
+import { noApk, procurarAtualizacao, atualizacaoDisponivel } from './atualizacao.js';
 import * as inicio from './telas/inicio.js';
 import * as agenda from './telas/agenda.js';
 import * as evento from './telas/evento.js';
@@ -20,13 +21,14 @@ import * as fontes from './telas/fontes.js';
 import * as categorias from './telas/categorias.js';
 import * as configuracoes from './telas/configuracoes.js';
 import * as registro from './telas/registro.js';
+import * as atualizacao from './telas/atualizacao.js';
 // Movimentações não têm tela própria, mas registram ações usadas em várias telas (depositar, aportar, usar valor separado…)
 import './telas/movimentacoes.js';
 
 /** Telas por nome no endereço (#/nome) */
-const TELAS = { inicio, agenda, evento, ganhos, despesas, diaristas, mais, previsao, reserva, investimentos, distribuicao, extrato, fontes, categorias, configuracoes, registro };
+const TELAS = { inicio, agenda, evento, ganhos, despesas, diaristas, mais, previsao, reserva, investimentos, distribuicao, extrato, fontes, categorias, configuracoes, registro, atualizacao };
 /** Aba da barra inferior que fica marcada em telas que não são abas */
-const ABA_DA_TELA = { evento: 'agenda', previsao: 'mais', reserva: 'mais', investimentos: 'mais', distribuicao: 'mais', extrato: 'mais', fontes: 'mais', categorias: 'mais', configuracoes: 'mais', registro: 'mais' };
+const ABA_DA_TELA = { evento: 'agenda', previsao: 'mais', reserva: 'mais', investimentos: 'mais', distribuicao: 'mais', extrato: 'mais', fontes: 'mais', categorias: 'mais', configuracoes: 'mais', registro: 'mais', atualizacao: 'mais' };
 /** Telas que mostram "daqui a 2 h", "hoje"…: são redesenhadas a cada minuto para não ficarem desatualizadas */
 const TELAS_COM_HORARIO = ['inicio', 'agenda', 'evento'];
 const UM_MINUTO = 60000;
@@ -62,12 +64,14 @@ function desenharTela() {
     console.error(erro);
     areaDaTela.innerHTML = cartaoDeErro('Erro ao exibir esta tela.', erro);
   }
+  if (valoresOcultos()) esconderValores(areaDaTela);
   areaDaTela.dataset.route = endereco;
   window.scrollTo(0, mesmaTela ? rolagem : 0);
   desenharAbas();
   const abaMarcada = ABA_DA_TELA[nome] || nome;
   barraDeAbas.querySelectorAll('a').forEach(aba => aba.classList.toggle('on', aba.dataset.aba === abaMarcada));
   marcarAbaDaAgenda();
+  marcarAbaMais();
 }
 
 /** Número de diárias de hoje na aba Agenda (sem diárias hoje, um ponto se houver amanhã) */
@@ -78,6 +82,19 @@ function marcarAbaDaAgenda() {
   aba.querySelector('.tab-badge')?.remove();
   if (hoje) aba.insertAdjacentHTML('beforeend', `<b class="tab-badge" aria-label="${hoje} hoje">${hoje}</b>`);
   else if (amanha) aba.insertAdjacentHTML('beforeend', '<b class="tab-badge leve" aria-label="diária amanhã"></b>');
+}
+
+/** Ponto na aba Mais quando há uma versão nova do app para baixar */
+function marcarAbaMais() {
+  const aba = barraDeAbas.querySelector('[data-aba="mais"]');
+  if (!aba) return;
+  aba.querySelector('.tab-badge')?.remove();
+  if (atualizacaoDisponivel()) aba.insertAdjacentHTML('beforeend', '<b class="tab-badge leve verde" aria-label="atualização disponível"></b>');
+}
+
+/** No APK, procura uma versão nova no GitHub (no máximo a cada 6 horas) e redesenha se o resultado mudou */
+function procurarNovaVersao() {
+  if (noApk()) procurarAtualizacao().then(({ mudou }) => { if (mudou) redesenharSeLivre(); });
 }
 
 /** Redesenha a tela se a pessoa não estiver no meio de algo (folha aberta ou digitando num campo) */
@@ -122,6 +139,7 @@ function registrarServiceWorker() {
   }
   desenharTela();
   sincronizarLembretes();
+  procurarNovaVersao();
   // Ao voltar para o app: em outro dia, gera as cobranças novas; sempre atualiza os horários e os lembretes
   let ultimoDia = new Date().toDateString();
   document.addEventListener('visibilitychange', async () => {
@@ -131,6 +149,7 @@ function registrarServiceWorker() {
       await gerarCobrancas();
     }
     sincronizarLembretes();
+    procurarNovaVersao();
     redesenharSeLivre();
   });
   setInterval(() => {

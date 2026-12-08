@@ -4,7 +4,7 @@
 import { listar, obter, salvar } from '../dados/estado.js';
 import { resumoDoPagamento, totalDoEvento, pagamentosDoEvento, compararPorDataEHora, STATUS_DO_EVENTO, atividadesPorDiaria, atividadeDoEvento, nomeDaFonte, corDaFonte, prepararGanho, quandoAcontece, proximasDiarias, diariasParaConfirmar, diasDeTrabalho, grupoDaData } from '../financas/index.js';
 import { emReais, quantidade, formatarData, hoje, somarMeses, inicioDoMes, fimDoMes, lerDataIso, doisDigitos, MESES, MESES_CURTOS, diaRelativo, gerarId, escaparHtml, lerDinheiro, paraCampoDeDinheiro, somar } from '../utilidades.js';
-import { registrarAcoes, abrirFolha, avisar, atualizarTela, etiqueta, etiquetaDeSituacao, vazio, campoDinheiro, campoTexto, campoSelecao, campoAreaDeTexto, opcoesSegmentadas, caixaDeMarcacao, botaoAdicionar, icone, abaVisivel } from '../interface/index.js';
+import { registrarAcoes, abrirFolha, avisar, atualizarTela, etiqueta, etiquetaDeSituacao, vazio, campoDinheiro, campoTexto, campoSelecao, campoAreaDeTexto, opcoesSegmentadas, caixaDeMarcacao, botaoAdicionar, icone, abaVisivel, botaoDosValores } from '../interface/index.js';
 import { COR } from '../cores.js';
 import { abrirFormularioDeFonte } from './fontes.js';
 import { mostrarDistribuicao } from './ganhos.js';
@@ -156,7 +156,8 @@ function calendario(eventosDoMes, trabalhosDoMes) {
 export function renderizar() {
   const agora = new Date(), dataHoje = hoje(), eventos = listar('events'), fimDoMesDaTela = fimDoMes(tela.mes);
   const doMes = eventos.filter(evento => evento.data >= tela.mes && evento.data <= fimDoMesDaTela);
-  const trabalhos = diasDeTrabalho(), trabalhosDoMes = trabalhos.filter(dia => dia.data >= tela.mes && dia.data <= fimDoMesDaTela);
+  // Com a aba Diaristas escondida, quem trabalha para o usuário também some da agenda (os dados continuam guardados)
+  const trabalhos = abaVisivel('diaristas') ? diasDeTrabalho() : [], trabalhosDoMes = trabalhos.filter(dia => dia.data >= tela.mes && dia.data <= fimDoMesDaTela);
   const ativos = doMes.filter(evento => evento.status !== 'cancelado');
   const resumos = ativos.map(evento => resumoDoPagamento(evento));
   const total = somar(resumos, resumo => resumo.total), recebido = somar(resumos, resumo => resumo.pago), falta = somar(resumos, resumo => resumo.restante);
@@ -173,7 +174,7 @@ export function renderizar() {
   const paraConfirmar = diariasParaConfirmar(agora);
   const semAtividade = !atividadesPorDiaria().length;
 
-  return `<div class="top"><h1 class="grow">Agenda</h1>${botaoAdicionar('agenda-nova-diaria', 'Diária')}</div>
+  return `<div class="top"><h1 class="grow">Agenda</h1>${botaoDosValores()}${botaoAdicionar('agenda-nova-diaria', 'Diária')}</div>
   ${semAtividade ? `<a class="alert info mb" data-acao="fonte-nova" data-tipo="diaria">${icone('info', 17)}<span class="alert-main"><span class="alert-texto">Recebe por dia de trabalho?</span><span class="alert-detalhe">Toque aqui para cadastrar uma fonte de renda por diária e o valor que você recebe por dia. Depois é só marcar os dias na agenda.</span></span></a>` : ''}
   ${confirmacoesDeDiarias(paraConfirmar, agora)}
   ${calendario(doMes, trabalhosDoMes)}

@@ -2,7 +2,7 @@
 import { listar, obter, salvar } from '../dados/estado.js';
 import { FREQUENCIAS, equivalenteMensal, despesasEssenciaisPorMes, cobrancasAGerar, idDaCobranca, contasParaPagamento, nomeDaConta, saldos, listarCategoriasDeDespesa, categoriasParaEscolher, nomeDaCategoriaDeDespesa, corDaCategoriaDeDespesa } from '../financas/index.js';
 import { emReais, quantidade, formatarData, hoje, periodo, dentroDoPeriodo, diaRelativo, somarDias, gerarId, escaparHtml, lerDinheiro, somar } from '../utilidades.js';
-import { registrarAcoes, abrirFolha, confirmar, avisar, atualizarTela, seletorDePeriodo, acoesDoPeriodo, etiqueta, vazio, linhaDeValor, campoDinheiro, campoTexto, campoSelecao, caixaDeMarcacao, botaoAdicionar, seletorDeOpcoes, acrescentarOpcao } from '../interface/index.js';
+import { registrarAcoes, abrirFolha, confirmar, avisar, atualizarTela, seletorDePeriodo, acoesDoPeriodo, etiqueta, vazio, linhaDeValor, campoDinheiro, campoTexto, campoSelecao, caixaDeMarcacao, botaoAdicionar, seletorDeOpcoes, acrescentarOpcao, botaoDosValores } from '../interface/index.js';
 import { abrirFormularioDeCategoriaDeDespesa } from './categorias.js';
 
 const ABAS = [['vencimentos', 'Vencimentos'], ['cadastro', 'Cadastro']];
@@ -76,7 +76,7 @@ function abaDeCadastro() {
 }
 
 export function renderizar() {
-  return `<div class="top"><h1 class="grow">Despesas</h1>${botaoAdicionar('despesas-nova', 'Despesa')}</div>
+  return `<div class="top"><h1 class="grow">Despesas</h1>${botaoDosValores()}${botaoAdicionar('despesas-nova', 'Despesa')}</div>
   <div class="seg">${ABAS.map(([aba, rotulo]) => `<button class="${filtros.aba === aba ? 'on' : ''}" data-acao="despesas-aba" data-valor="${aba}">${rotulo}</button>`).join('')}</div>
   <div class="mt">${filtros.aba === 'vencimentos' ? abaDeVencimentos() : abaDeCadastro()}</div>`;
 }

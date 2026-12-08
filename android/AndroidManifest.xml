@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- App Android do Jiti Financeiro: uma tela com o app web empacotado dentro do APK.
-     Não pede a permissão de internet: os dados nunca saem do aparelho.
-     As permissões abaixo são só para os lembretes das diárias: mostrar notificações, avisar no horário
-     certo e reagendar os lembretes depois que o celular reinicia. -->
+     Os dados nunca saem do aparelho. A internet só é usada para procurar uma versão nova do app no
+     GitHub (atualizador). As outras permissões são para os lembretes das diárias: mostrar notificações,
+     avisar no horário certo e reagendar os lembretes depois que o celular reinicia. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.jiti.financeiro">
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />

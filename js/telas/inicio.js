@@ -3,11 +3,12 @@
 import { listar, configuracoes } from '../dados/estado.js';
 import { saldos, fluxos, aReceber, avisos, previsaoDoMes, situacaoDaReserva, situacaoDosInvestimentos, listarFontes, listarCategoriasDeDespesa, atividadesPorDiaria, categoriasDeDistribuicao, proximasDiarias, diariasParaConfirmar, diasNaData } from '../financas/index.js';
 import { emReais, quantidade, hoje, periodo, periodosDoGrafico, dataPorExtenso, escaparHtml, somar } from '../utilidades.js';
-import { registrarAcoes, atualizarTela, seletorDePeriodo, acoesDoPeriodo, vazio, barraDeProgresso, icone, botaoAdicionar, graficoDeBarras, graficoDeLinha, barraEmpilhada, abaVisivel } from '../interface/index.js';
+import { registrarAcoes, atualizarTela, seletorDePeriodo, acoesDoPeriodo, vazio, barraDeProgresso, icone, botaoAdicionar, graficoDeBarras, graficoDeLinha, barraEmpilhada, abaVisivel, botaoDosValores } from '../interface/index.js';
 import { COR } from '../cores.js';
 import { linhaDoEvento, cartaoDaProximaDiaria, confirmacoesDeDiarias } from './agenda.js';
 import { linhaDaCobranca } from './despesas.js';
 import { linhaDoDiaDeTrabalho } from './diaristas.js';
+import { avisoDeAtualizacao } from './atualizacao.js';
 import { linhaAReceber } from './ganhos.js';
 
 const AVISOS_VISIVEIS = 4;
@@ -74,7 +75,8 @@ export function renderizar() {
   const dataHoje = hoje(), p = periodo(filtros.periodo, filtros.referencia), saldo = saldos(), fluxo = fluxos(p);
   const pendentes = aReceber(), totalAReceber = somar(pendentes, item => item.valor), atrasados = pendentes.filter(item => item.atrasado);
   const reserva = situacaoDaReserva(saldo), investimentos = situacaoDosInvestimentos(saldo), previsao = previsaoDoMes();
-  const listaDeAvisos = avisos();
+  // Com a aba Diaristas escondida, o aviso "Diária a pagar" (que leva até ela) também não aparece
+  const listaDeAvisos = abaVisivel('diaristas') ? avisos() : avisos().filter(aviso => aviso.link !== '#/diaristas');
   const avisosVisiveis = mostrarTodosOsAvisos ? listaDeAvisos : listaDeAvisos.slice(0, AVISOS_VISIVEIS);
   const proximasCobrancas = listar('bills').filter(cobranca => cobranca.status === 'pendente' && cobranca.venc >= dataHoje).sort(porVencimento).slice(0, ITENS_NAS_LISTAS);
   const usaAgenda = abaVisivel('agenda') && (atividadesPorDiaria().length > 0 || listar('events').length > 0);
@@ -90,9 +92,10 @@ export function renderizar() {
   return `<div class="top marca-topo"><img class="marca" src="icons/jiti-financeiro-logo.png" alt="Jiti Financeiro" width="106" height="54"><span class="grow"></span>
     <a class="icon-btn" href="#/configuracoes" aria-label="Minhas configurações">${icone('engrenagem')}</a></div>
   <div class="titulo-inicio"><div class="sub">${dataPorExtenso(dataHoje)}</div><h1>Visão geral</h1></div>
+  ${avisoDeAtualizacao()}
 
   <div class="card hero">
-    <div class="label">Saldo disponível</div>
+    <div class="hero-topo"><div class="label">Saldo disponível</div>${botaoDosValores()}</div>
     <div class="big num ${saldo.livre < 0 ? 'neg' : ''}">${emReais(saldo.livre)}</div>
     <div class="dim small">Dinheiro que já está com você. Valores a receber só entram quando forem recebidos.</div>
   </div>
