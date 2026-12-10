@@ -73,7 +73,10 @@ function blocoDaAgenda(agora) {
 
 export function renderizar() {
   const dataHoje = hoje(), p = periodo(filtros.periodo, filtros.referencia), saldo = saldos(), fluxo = fluxos(p);
-  const pendentes = aReceber(), totalAReceber = somar(pendentes, item => item.valor), atrasados = pendentes.filter(item => item.atrasado);
+  // "A receber" só soma o que já foi trabalhado; as diárias dos próximos dias aparecem como agendado
+  const todosAReceber = aReceber(), pendentes = todosAReceber.filter(item => !item.agendado);
+  const totalAReceber = somar(pendentes, item => item.valor), atrasados = pendentes.filter(item => item.atrasado);
+  const totalAgendado = somar(todosAReceber.filter(item => item.agendado), item => item.valor);
   const reserva = situacaoDaReserva(saldo), investimentos = situacaoDosInvestimentos(saldo), previsao = previsaoDoMes();
   // Com a aba Diaristas escondida, o aviso "Diária a pagar" (que leva até ela) também não aparece
   const listaDeAvisos = abaVisivel('diaristas') ? avisos() : avisos().filter(aviso => aviso.link !== '#/diaristas');
@@ -113,13 +116,13 @@ export function renderizar() {
   <div class="grid2">
     ${cartao({ link: '#/ganhos', cor: COR.verde, rotulo: `Ganhos ${noPeriodo}`, valor: emReais(fluxo.recebido), classe: 'pos', rodape: rodape(separado ? `${emReais(separado)} separados` : 'Dinheiro recebido') })}
     ${cartao({ link: '#/despesas', cor: COR.vermelho, rotulo: `Despesas ${noPeriodo}`, valor: emReais(fluxo.despesas), classe: fluxo.despesas ? 'neg' : '', rodape: rodape(`Pagas ${emReais(fluxo.pagas)}`) + rodape(`A pagar ${emReais(fluxo.aPagar)}`) })}
-    ${cartao({ link: '#/ganhos', cor: COR.ambar, rotulo: 'A receber', valor: emReais(totalAReceber), classe: totalAReceber ? 'warn' : '', rodape: rodape(atrasados.length ? `<span class="neg">${emReais(somar(atrasados, item => item.valor))} atrasado</span>` : quantidade(pendentes.length, 'pagamento', 'pagamentos')) })}
+    ${cartao({ link: '#/ganhos', cor: COR.ambar, rotulo: 'A receber', valor: emReais(totalAReceber), classe: totalAReceber ? 'warn' : '', rodape: rodape(atrasados.length ? `<span class="neg">${emReais(somar(atrasados, item => item.valor))} atrasado</span>` : quantidade(pendentes.length, 'pagamento', 'pagamentos')) + (totalAgendado ? rodape(`+ ${emReais(totalAgendado)} agendado`) : '') })}
     ${cartao({ link: '#/distribuicao', cor: COR.azul, rotulo: 'Total guardado', valor: emReais(saldo.reservado), rodape: rodape('Reserva, investimentos e separados') })}
   </div>
 
   <a class="card mt forecast-card" href="#/previsao">
     <div class="between"><div><div class="label">Previsão para o fim do mês</div><div class="mid num ${previsao.estimado < 0 ? 'neg' : ''}">${emReais(previsao.estimado)}</div></div>${icone('direita')}</div>
-    <div class="mini-linhas"><span><i class="dot" style="background:${COR.ambar}"></i>A receber <b class="num">${emReais(previsao.previsto)}</b></span><span><i class="dot" style="background:${COR.vermelho}"></i>Contas <b class="num">${emReais(previsao.despesasDoSaldo)}</b></span>${previsao.totalDiariasAPagar ? `<span><i class="dot" style="background:${COR.violeta}"></i>Diaristas <b class="num">${emReais(previsao.totalDiariasAPagar)}</b></span>` : ''}${previsao.separacao ? `<span><i class="dot" style="background:${COR.azul}"></i>Separar <b class="num">${emReais(previsao.separacao)}</b></span>` : ''}</div></a>
+    <div class="mini-linhas"><span><i class="dot" style="background:${COR.ambar}"></i>Previsto <b class="num">${emReais(previsao.previsto)}</b></span><span><i class="dot" style="background:${COR.vermelho}"></i>Contas <b class="num">${emReais(previsao.despesasDoSaldo)}</b></span>${previsao.totalDiariasAPagar ? `<span><i class="dot" style="background:${COR.violeta}"></i>Diaristas <b class="num">${emReais(previsao.totalDiariasAPagar)}</b></span>` : ''}${previsao.separacao ? `<span><i class="dot" style="background:${COR.azul}"></i>Separar <b class="num">${emReais(previsao.separacao)}</b></span>` : ''}</div></a>
 
   <h2>A receber <a href="#/ganhos">Ver todos</a></h2>
   <div class="list">${pendentes.length ? pendentes.slice(0, ITENS_NAS_LISTAS).map(linhaAReceber).join('') : vazio('Nenhum pagamento a receber.')}</div>

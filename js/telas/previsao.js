@@ -11,7 +11,7 @@ function linhaAReceber(item) {
   return `<a class="row-item" href="${evento ? '#/evento/' + item.id : '#/ganhos'}">
     <span class="dot" style="background:${corDaFonte(item.fonteId)}"></span>
     <div class="main"><div class="t">${escaparHtml(item.titulo)}</div><div class="s">${escaparHtml(nomeDaFonte(item.fonteId))} · ${item.previsto ? 'previsto para ' + formatarData(item.previsto) : 'sem data prevista'}</div></div>
-    <div class="end"><div class="v num ${item.atrasado ? 'neg' : 'warn'}">${emReais(item.valor)}</div>${etiquetaDeSituacao(item.atrasado ? 'atrasado' : 'aReceber')}</div></a>`;
+    <div class="end"><div class="v num ${item.atrasado ? 'neg' : 'warn'}">${emReais(item.valor)}</div>${etiquetaDeSituacao(item.atrasado ? 'atrasado' : item.agendado ? (evento ? 'agendada' : 'agendado') : 'aReceber')}</div></a>`;
 }
 
 export function renderizar() {

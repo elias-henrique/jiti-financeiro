@@ -19,6 +19,7 @@ registrarAcoes({
 function situacaoDoItem(item) {
   if (item.atrasado) return 'atrasado';
   if (item.origem === 'evento' && resumoDoPagamento(obter('events', item.id)).situacao === 'parcial') return 'parcial';
+  if (item.agendado) return item.origem === 'evento' ? 'agendada' : 'agendado';
   return 'aReceber';
 }
 
@@ -68,7 +69,9 @@ export function renderizar() {
   const p = periodo(filtros.periodo, filtros.referencia), fontes = listarFontes();
   if (filtros.fonte !== 'todas' && !obter('sources', filtros.fonte)) filtros.fonte = 'todas';
   const daFonte = id => filtros.fonte === 'todas' || id === filtros.fonte;
-  const pendentes = aReceber().filter(item => daFonte(item.fonteId));
+  // "A receber" só tem o que já foi trabalhado; o que ainda vai acontecer fica em "Agendado"
+  const todosAReceber = aReceber().filter(item => daFonte(item.fonteId));
+  const pendentes = todosAReceber.filter(item => !item.agendado), agendados = todosAReceber.filter(item => item.agendado);
   const ganhosDoPeriodo = listar('incomes').filter(ganho => dentroDoPeriodo(ganho.data, p) && daFonte(ganho.sourceId));
   const recebidos = ganhosDoPeriodo.filter(ganho => ganho.status === 'recebido').sort((a, b) => b.data.localeCompare(a.data));
   const totalRecebido = somar(recebidos, ganho => ganho.valor), totalAReceber = somar(pendentes, item => item.valor);
@@ -82,13 +85,16 @@ export function renderizar() {
   <h2>A receber <span class="num warn">${emReais(totalAReceber)}</span></h2>
   ${atrasados.length ? `<p class="small neg mb">${atrasados.length === 1 ? '1 pagamento passou da data prevista' : `${atrasados.length} pagamentos passaram da data prevista`}: ${emReais(somar(atrasados, item => item.valor))}</p>` : ''}
   <div class="list">${pendentes.length ? pendentes.map(linhaAReceber).join('') : vazio('Nenhum pagamento a receber.')}</div>
+  ${agendados.length ? `<h2>Agendado <span class="num dim">${emReais(somar(agendados, item => item.valor))}</span></h2>
+  <p class="muted small mb">Trabalhos marcados para os próximos dias. No dia do trabalho, entram em "A receber".</p>
+  <div class="list">${agendados.map(linhaAReceber).join('')}</div>` : ''}
 
   <h2>Recebidos</h2>
   ${seletorDePeriodo(filtros, 'ganhos')}
   <div class="card stat mt destaque-ganho"><div class="label">Recebido ${p.tipo === 'semana' ? 'na semana' : p.tipo === 'ano' ? 'no ano' : 'no mês'}</div><div class="val num pos">${emReais(totalRecebido)}</div>
     <div class="foot">${quantidade(recebidos.length, 'recebimento', 'recebimentos')}. Só entra aqui o dinheiro que já está com você.</div></div>
   <div class="list mt">${recebidos.length ? recebidos.map(linhaRecebida).join('') : vazio('Nenhum recebimento neste período.')}</div>
-  ${resumoAgrupado(p, ganhosDoPeriodo, aReceber().filter(item => daFonte(item.fonteId) && dentroDoPeriodo(item.data, p)))}`;
+  ${resumoAgrupado(p, ganhosDoPeriodo, pendentes.filter(item => dentroDoPeriodo(item.data, p)))}`;
 }
 
 // ---------- Formulário de ganho ----------

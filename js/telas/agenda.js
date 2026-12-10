@@ -49,9 +49,12 @@ function escolherOQueMarcar(dia) {
   });
 }
 
-/** Situação do pagamento de um evento: 'recebido' | 'atrasado' | 'parcial' | 'aReceber' (sem previsão vencida, nunca é atrasado) */
-const situacaoDoEvento = resumo => (resumo.situacao === 'pago' ? 'recebido' : resumo.atrasado ? 'atrasado' : resumo.situacao === 'parcial' ? 'parcial' : 'aReceber');
-const COR_DA_SITUACAO = { recebido: 'var(--green)', atrasado: 'var(--red)', parcial: 'var(--blue)', aReceber: 'var(--amber)' };
+/**
+ * Situação do pagamento de um evento: 'recebido' | 'atrasado' | 'parcial' | 'agendada' (ainda vai trabalhar) |
+ * 'aReceber' (já trabalhou e não recebeu; sem previsão vencida, nunca é atrasado)
+ */
+const situacaoDoEvento = resumo => (resumo.situacao === 'pago' ? 'recebido' : resumo.atrasado ? 'atrasado' : resumo.situacao === 'parcial' ? 'parcial' : resumo.agendada ? 'agendada' : 'aReceber');
+const COR_DA_SITUACAO = { recebido: 'var(--green)', atrasado: 'var(--red)', parcial: 'var(--blue)', aReceber: 'var(--amber)', agendada: 'var(--muted)' };
 
 /** Etiqueta com a situação do pagamento de um evento */
 export function etiquetaDePagamento(evento, resumo = resumoDoPagamento(evento)) {
@@ -150,7 +153,7 @@ function calendario(eventosDoMes, trabalhosDoMes) {
     <button class="plabel" data-acao="agenda-hoje">${MESES[primeiroDia.getMonth()]} ${primeiroDia.getFullYear()}</button>
     <button class="icon-btn" data-acao="agenda-proximo-mes" aria-label="Próximo mês">›</button></div>
     <div class="cal">${INICIAIS_DOS_DIAS.map(inicial => `<span class="wd">${inicial}</span>`).join('')}${celulas}</div>
-    <div class="legend"><span><i style="background:var(--amber)"></i>A receber</span><span><i style="background:var(--blue)"></i>Parcial</span><span><i style="background:var(--green)"></i>Recebido</span><span><i style="background:var(--red)"></i>Atrasado</span>${trabalhosDoMes.length ? '<span><i style="background:var(--violet)"></i>Diaristas</span>' : ''}</div></div>`;
+    <div class="legend"><span><i style="background:var(--muted)"></i>Agendada</span><span><i style="background:var(--amber)"></i>A receber</span><span><i style="background:var(--blue)"></i>Parcial</span><span><i style="background:var(--green)"></i>Recebido</span><span><i style="background:var(--red)"></i>Atrasado</span>${trabalhosDoMes.length ? '<span><i style="background:var(--violet)"></i>Diaristas</span>' : ''}</div></div>`;
 }
 
 export function renderizar() {
@@ -160,12 +163,14 @@ export function renderizar() {
   const trabalhos = abaVisivel('diaristas') ? diasDeTrabalho() : [], trabalhosDoMes = trabalhos.filter(dia => dia.data >= tela.mes && dia.data <= fimDoMesDaTela);
   const ativos = doMes.filter(evento => evento.status !== 'cancelado');
   const resumos = ativos.map(evento => resumoDoPagamento(evento));
-  const total = somar(resumos, resumo => resumo.total), recebido = somar(resumos, resumo => resumo.pago), falta = somar(resumos, resumo => resumo.restante);
+  // "A receber" só soma as diárias já trabalhadas; as que ainda vão acontecer aparecem como agendadas
+  const total = somar(resumos, resumo => resumo.total), recebido = somar(resumos, resumo => resumo.pago);
+  const falta = somar(resumos.filter(resumo => !resumo.agendada), resumo => resumo.restante), agendado = somar(resumos.filter(resumo => resumo.agendada), resumo => resumo.restante);
   const naoCancelado = evento => evento.status !== 'cancelado';
 
   let listaDaAba;
   if (tela.aba === 'proximas') listaDaAba = proximasDiarias(agora);
-  else if (tela.aba === 'receber') listaDaAba = eventos.filter(evento => naoCancelado(evento) && resumoDoPagamento(evento).restante > 0).sort(compararPorDataEHora);
+  else if (tela.aba === 'receber') listaDaAba = eventos.filter(evento => { const resumo = resumoDoPagamento(evento); return naoCancelado(evento) && resumo.restante > 0 && !resumo.agendada; }).sort(compararPorDataEHora);
   else listaDaAba = eventos.filter(evento => evento.data < dataHoje || evento.status === 'realizado').sort((a, b) => compararPorDataEHora(b, a));
 
   const doDiaSelecionado = tela.diaSelecionado ? eventos.filter(evento => evento.data === tela.diaSelecionado).sort(compararPorDataEHora) : null;
@@ -185,7 +190,7 @@ export function renderizar() {
     <div class="card stat"><div class="label">Recebido</div><div class="val num pos">${emReais(recebido)}</div></div>
     <div class="card stat"><div class="label">A receber</div><div class="val num warn">${emReais(falta)}</div></div>
   </div>
-  <p class="dim small mt-xs">Valor total das diárias do mês: ${emReais(total)}</p>
+  <p class="dim small mt-xs">${agendado ? `Agendado (ainda vai trabalhar): ${emReais(agendado)} · ` : ''}Total do mês: ${emReais(total)}</p>
   ${trabalhosDoMes.length ? `<a class="linha-diaristas" href="#/diaristas"><i class="dot" style="background:var(--violet)"></i>Diaristas no mês: ${quantidade(trabalhosDoMes.length, 'dia', 'dias')} · ${emReais(somar(trabalhosDoMes, dia => dia.valor))} ${icone('direita', 16)}</a>` : ''}
   <div class="seg mt">${ABAS.map(([aba, rotulo]) =>
     `<button class="${tela.aba === aba ? 'on' : ''}" data-acao="agenda-aba" data-valor="${aba}">${rotulo}</button>`).join('')}</div>

@@ -264,6 +264,19 @@ async function rodar() {
   confere('diárias que passaram e falta confirmar', diariasParaConfirmar(agora).map(evento => evento.id), ['e7']);
   confere('contagem para a aba Agenda', contagemDaAgenda(agora), { hoje: 1, amanha: 2 });
 
+  // ---- Diária agendada: o que ainda vai acontecer não é "a receber" (só entra na previsão) ----
+  const diariaDoTeste = (id, dias, valor, status = 'confirmado') => ({ id, sourceId: 'eventos', nome: id, data: somarDias(dataHoje, dias), diaria: valor, extras: [], status });
+  await substituirTodosOsDados({
+    sources: [{ id: 'eventos', nome: 'Eventos', tipo: 'diaria', diaria: 10000 }],
+    events: [diariaDoTeste('passou', -1, 10000), diariaDoTeste('hoje', 0, 20000), diariaDoTeste('futura', 3, 30000), diariaDoTeste('feitaAntes', 2, 5000, 'realizado'), diariaDoTeste('cancelada', 4, 9000, 'cancelado')],
+    incomes: [{ id: 'ganhoFuturo', sourceId: 'eventos', valor: 7000, data: somarDias(dataHoje, 5), status: 'pendente' }],
+  });
+  confere('agendada: só a diária depois de hoje que ainda não aconteceu', ['passou', 'hoje', 'futura', 'feitaAntes', 'cancelada'].map(id => resumoDoPagamento(obter('events', id)).agendada), [false, false, true, false, false]);
+  confere('a receber: o que já foi trabalhado; agendado: os próximos dias', [aReceber().filter(item => !item.agendado).map(item => item.id).sort(), aReceber().filter(item => item.agendado).map(item => item.id).sort()],
+    [['feitaAntes', 'hoje', 'passou'], ['futura', 'ganhoFuturo']]);
+  const noMesAtual = dias => somarDias(dataHoje, dias) <= fimDoMes(dataHoje);
+  confere('previsão do mês continua contando as agendadas', previsaoDoMes().previsto, 10000 + 20000 + (noMesAtual(2) ? 5000 : 0) + (noMesAtual(3) ? 30000 : 0) + (noMesAtual(5) ? 7000 : 0));
+
   // ---- Gerenciar Diárias: quem trabalha para o usuário (datas relativas a hoje) ----
   const ontem = somarDias(dataHoje, -1), anteontem = somarDias(dataHoje, -2), amanha = somarDias(dataHoje, 1), daquiDez = somarDias(dataHoje, 10);
   const trabalho = (id, workerId, data, valor, pagoEm) => ({ id, workerId, data, funcao: workerId === 'w1' ? 'Pedreiro' : 'Diarista', valor, status: pagoEm ? 'pago' : 'aPagar', ...(pagoEm ? { pagoEm } : {}) });

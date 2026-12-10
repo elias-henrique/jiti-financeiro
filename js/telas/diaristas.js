@@ -24,7 +24,8 @@ registrarAcoes({
 // ---------- Pedaços da tela ----------
 /** Bolinha colorida com a inicial do nome */
 const bolinha = (workerId, classe = '') => `<span class="avatar ${classe}" style="background:${corDaPessoa(workerId)}" aria-hidden="true">${escaparHtml(inicialDaPessoa(workerId))}</span>`;
-const etiquetaDoDia = dia => (diaPago(dia) ? etiqueta('Pago', 'green') : etiqueta('A pagar', 'amber'));
+/** Pago; Agendado (o dia ainda não chegou, nada a pagar ainda); A pagar (já trabalhou e não recebeu) */
+const etiquetaDoDia = dia => (diaPago(dia) ? etiqueta('Pago', 'green') : dia.data > hoje() ? etiqueta('Agendado') : etiqueta('A pagar', 'amber'));
 const funcaoDoDia = dia => dia.funcao || obter('workers', dia.workerId)?.funcao || 'Diarista';
 /** "quarta, 9 de dezembro" (o ano só aparece quando não é o ano atual) */
 const dataCurta = data => (data.slice(0, 4) === hoje().slice(0, 4) ? dataPorExtenso(data).replace(/ de \d{4}$/, '') : dataPorExtenso(data));

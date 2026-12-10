@@ -10,21 +10,24 @@ import { diariasAPagarAte, nomeDaPessoa } from './diaristas.js';
 /**
  * Tudo o que ainda não foi recebido: o restante das diárias não canceladas e os ganhos "a receber".
  * Cada item: { origem: 'evento' | 'ganho', id, titulo, data (dia do trabalho), previsto (previsão informada
- * ou ''), quando (previsto ou, sem previsão, a data), atrasado, valor, fonteId, semDist }.
+ * ou ''), quando (previsto ou, sem previsão, a data), atrasado, agendado, valor, fonteId, semDist }.
+ * agendado: o trabalho é depois de hoje (ainda não foi feito). Esses entram na previsão do mês, mas não no
+ * "A receber" das telas, que só soma o que já foi trabalhado.
  * ate: só os itens cujo "quando" vai até essa data.
  */
 export function aReceber(ate = DATA_MAXIMA) {
   const itens = [];
   for (const evento of listar('events')) {
     if (evento.status === 'cancelado') continue;
-    const { restante, atrasado } = resumoDoPagamento(evento);
+    const { restante, atrasado, agendada } = resumoDoPagamento(evento);
     const previsto = evento.previsto || '';
-    if (restante > 0 && (previsto || evento.data) <= ate) itens.push({ origem: 'evento', id: evento.id, titulo: evento.nome, data: evento.data, previsto, quando: previsto || evento.data, atrasado, valor: restante, fonteId: atividadeDoEvento(evento), semDist: false });
+    if (restante > 0 && (previsto || evento.data) <= ate) itens.push({ origem: 'evento', id: evento.id, titulo: evento.nome, data: evento.data, previsto, quando: previsto || evento.data, atrasado, agendado: agendada, valor: restante, fonteId: atividadeDoEvento(evento), semDist: false });
   }
+  const dataHoje = hoje();
   for (const ganho of listar('incomes')) {
     if (ganho.status !== 'pendente') continue;
     const previsto = ganho.previsto || '';
-    if ((previsto || ganho.data) <= ate) itens.push({ origem: 'ganho', id: ganho.id, titulo: ganho.descricao || nomeDaFonte(ganho.sourceId), data: ganho.data, previsto, quando: previsto || ganho.data, atrasado: ganhoAtrasado(ganho), valor: ganho.valor, fonteId: ganho.sourceId, semDist: !!ganho.semDist });
+    if ((previsto || ganho.data) <= ate) itens.push({ origem: 'ganho', id: ganho.id, titulo: ganho.descricao || nomeDaFonte(ganho.sourceId), data: ganho.data, previsto, quando: previsto || ganho.data, atrasado: ganhoAtrasado(ganho), agendado: ganho.data > dataHoje, valor: ganho.valor, fonteId: ganho.sourceId, semDist: !!ganho.semDist });
   }
   // Atrasados primeiro; depois pela data
   return itens.sort((a, b) => (b.atrasado - a.atrasado) || a.quando.localeCompare(b.quando));

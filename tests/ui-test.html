@@ -427,6 +427,31 @@ async function rodar() {
   $('#view [data-acao="valores-alternar"]').click();
   confere('olhinho do cabeçalho mostra os valores de novo', await aguardar(() => temValor() && textoDoAviso().includes('Valores à mostra')), textoDoAviso());
 
+  // 7f. Diária dos próximos dias: "Agendada", fora do "A receber" (só entra na previsão)
+  const valorAReceberNoInicio = async () => { await irPara('#/inicio'); return texto($$('#view .card.stat').find(cartao => cartao.querySelector('.label')?.textContent.trim() === 'A receber').querySelector('.val')); };
+  const aReceberAntes = await valorAReceberNoInicio();
+  const daquiATres = new Date(); daquiATres.setDate(daquiATres.getDate() + 3);
+  const dataFutura = `${daquiATres.getFullYear()}-${String(daquiATres.getMonth() + 1).padStart(2, '0')}-${String(daquiATres.getDate()).padStart(2, '0')}`;
+  await irPara('#/agenda');
+  await novaDiariaMinha();
+  folha = await folhaCom('Nova diária');
+  preencher(folha, 'nome', 'Festa futura');
+  preencher(folha, 'data', dataFutura);
+  enviar(folha);
+  await folhasFechadas();
+  const linhaFutura = await aguardar(() => $$('a.row-item').find(linha => texto(linha).includes('Festa futura')));
+  confere('diária dos próximos dias aparece como "Agendada"', !!linhaFutura && texto(linhaFutura).includes('Agendada') && !texto(linhaFutura).includes('A receber'), linhaFutura && texto(linhaFutura));
+  confere('agenda mostra o agendado separado do "A receber"', texto($('#view')).includes('Agendado (ainda vai trabalhar)') && $('#view .legend').textContent.includes('Agendada'));
+  $('[data-acao="agenda-aba"][data-valor="receber"]').click();
+  confere('aba "A receber" não lista a diária agendada', await aguardar(() => $('[data-acao="agenda-aba"][data-valor="receber"]').classList.contains('on') && !texto($('#view')).includes('Festa futura')));
+  $('[data-acao="agenda-aba"][data-valor="proximas"]').click();
+  const aReceberDepois = await valorAReceberNoInicio();
+  const cartaoAReceber = $$('#view .card.stat').find(cartao => cartao.querySelector('.label')?.textContent.trim() === 'A receber');
+  confere('"A receber" do início não muda com a diária agendada', aReceberDepois === aReceberAntes, `${aReceberAntes} → ${aReceberDepois}`);
+  confere('início mostra quanto está agendado', texto(cartaoAReceber).includes('agendado'), texto(cartaoAReceber));
+  await irPara('#/ganhos');
+  confere('ganhos: a diária agendada fica em "Agendado", fora do "A receber"', texto($('#view')).includes('Agendado') && $$('#view h2').find(titulo => titulo.textContent.startsWith('Agendado'))?.nextElementSibling?.nextElementSibling?.textContent.includes('Festa futura'));
+
   // 8. Confere no banco (instância separada do estado)
   const estado = await import('../js/dados/estado.js');
   const financas = await import('../js/financas/index.js');

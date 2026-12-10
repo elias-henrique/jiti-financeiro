@@ -1,7 +1,7 @@
 // Service worker: guarda os arquivos do app para abrir rápido e funcionar sem internet.
 // Estratégia: responde do cache imediatamente e atualiza o cache em segundo plano (stale-while-revalidate).
 // Ao publicar mudanças, aumente a VERSAO para forçar a limpeza do cache antigo.
-const VERSAO = 'jiti-v11';
+const VERSAO = 'jiti-v12';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/utilidades.js', 'js/cores.js', 'js/celular.js', 'js/versao.js', 'js/atualizacao.js',

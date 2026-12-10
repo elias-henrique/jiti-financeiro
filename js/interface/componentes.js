@@ -46,8 +46,8 @@ export const seletorDeCor = corAtual => `<div class="field"><span>Cor</span><div
 /** cor: '', 'green', 'red', 'amber' ou 'blue' (classes do CSS) */
 export const etiqueta = (texto, cor = '') => `<span class="badge ${cor}">${escaparHtml(texto)}</span>`;
 /** Situação de um pagamento, sempre com as mesmas palavras e cores em todo o app */
-const SITUACOES = { recebido: ['Recebido', 'green'], parcial: ['Parcial', 'blue'], aReceber: ['A receber', 'amber'], atrasado: ['Atrasado', 'red'] };
-/** situacao: 'recebido' | 'parcial' | 'aReceber' | 'atrasado' */
+const SITUACOES = { recebido: ['Recebido', 'green'], parcial: ['Parcial', 'blue'], aReceber: ['A receber', 'amber'], atrasado: ['Atrasado', 'red'], agendada: ['Agendada', ''], agendado: ['Agendado', ''] };
+/** situacao: 'recebido' | 'parcial' | 'aReceber' | 'atrasado' | 'agendada' (diária que ainda vai acontecer) | 'agendado' (ganho) */
 export const etiquetaDeSituacao = situacao => etiqueta(...SITUACOES[situacao]);
 export const vazio = texto => `<div class="empty">${escaparHtml(texto)}</div>`;
 /** fracao: de 0 a 1 */
