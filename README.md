@@ -20,17 +20,31 @@ A aba **Diaristas** abre a tela **Gerenciar Diárias**:
 - **Na agenda:** os dias aparecem sozinhos com quem trabalha, a função e o valor a pagar. No calendário, a cor violeta marca os dias com diaristas. O **+ Diária** da agenda pergunta se é um trabalho seu ou alguém que vai trabalhar para você.
 - **No início:** o bloco "Trabalham para você hoje" e o aviso **Diária a pagar** para quem já trabalhou e ainda não recebeu.
 
+## Calculadora Financeira
+
+A aba **Calcular** é uma calculadora ligada ao seu dinheiro:
+
+- **Teclado grande** com números, `00`, vírgula, `+ − × ÷`, porcentagem, apagar (⌫) e limpar (C). Dá para fazer várias operações numa conta só. A conta inteira aparece no visor, e o resultado aparece enquanto você digita. Multiplicação e divisão são feitas antes da soma e da subtração (150 + 200 × 3 = 750).
+- **Porcentagem** como nas calculadoras de bolso: 200 + 10% = 220, 750 − 10% = 675 e 200 × 15% = 30. Os resultados são em reais, com 2 casas.
+- **No computador** também funciona pelo teclado: números, `+ - * /`, `%`, vírgula ou ponto, Enter (igual), Backspace (apagar) e Esc (limpar).
+- **Seus números:** saldo disponível (o mesmo do início), a receber (trabalho já feito), futuro (trabalhos agendados) e, no período escolhido (dia, semana, mês ou ano), recebido, gasto e quanto sobrou (recebido − gasto). Eles se atualizam sozinhos quando um ganho, despesa ou diária é criado, mudado ou apagado. **Tocar num número** coloca o valor na conta.
+- **Histórico:** todo cálculo com uma operação é guardado ao tocar em **=**, com data e hora, separado por dia, semana ou mês. Tem busca (valor, conta ou anotação) e filtros (Tudo, Hoje, 7 dias, 30 dias). **Usar** coloca o resultado na conta. Tocar num cálculo abre as opções: usar o resultado, refazer a conta, copiar, escrever uma anotação ou apagar (com confirmação).
+- **Movimentações:** os ganhos e gastos do período (recebidos, a receber, agendados, pagos e a pagar), com busca e filtros por situação e categoria, separados por dia, semana ou mês, com o total de entradas, saídas e o resultado. Tocar numa linha coloca o valor na conta (gasto entra subtraindo). **Somar na calculadora** monta a conta com todos os valores filtrados.
+- **⋮ (opções):** **Limpar cache da calculadora** zera a conta em andamento, a busca e os filtros, sem apagar o histórico nem nenhum dado financeiro. **Apagar todo o histórico** apaga só os cálculos guardados, depois de confirmar; ganhos, despesas e diárias não mudam.
+- No celular, a calculadora fica no alto da tela; no computador, fica à esquerda, sempre à vista, com os números, o histórico e as movimentações ao lado.
+
 ## Escolher as abas
 
-Em **Minhas configurações → Abas do aplicativo**, cada aba tem um botão para mostrar ou esconder: Agenda, Ganhos, Despesas, Gerenciar Diárias (aba Diaristas) e Mais. O Início sempre aparece. Esconder uma aba não apaga nada: ela continua em **Mais → Abas escondidas**.
+Em **Minhas configurações → Abas do aplicativo**, cada aba tem um botão para mostrar ou esconder: Agenda, Ganhos, Despesas, Gerenciar Diárias (aba Diaristas), Calculadora Financeira (aba Calcular) e Mais. O Início sempre aparece. Esconder uma aba não apaga nada: ela continua em **Mais → Abas escondidas**.
 
 ## Esconder os valores (olhinho)
 
-Como nos apps de banco, o **olhinho** ao lado do "Saldo disponível" (e no alto das abas Agenda, Ganhos, Despesas, Diaristas e Mais) esconde todos os valores das telas: saldos, ganhos, despesas, diárias, gráficos. Eles aparecem como **R$ ••••**. Tocar de novo mostra os valores.
+Como nos apps de banco, o **olhinho** ao lado do "Saldo disponível" (e no alto das abas Agenda, Ganhos, Despesas, Diaristas, Calcular e Mais) esconde todos os valores das telas: saldos, ganhos, despesas, diárias, gráficos. Eles aparecem como **R$ ••••**. Tocar de novo mostra os valores.
 
 - A escolha fica guardada no aparelho e continua valendo quando o app é aberto de novo.
 - O que a pessoa abre de propósito (formulários, detalhes, pagamentos) continua mostrando os valores, para conferir e editar.
 - Nada muda nos dados: o registro de alterações e o backup guardam os valores reais.
+- Na Calculadora Financeira, o visor e o histórico continuam mostrando os números, porque são as contas que a própria pessoa digita. Os cartões de "Seus números" e as movimentações ficam escondidos.
 
 ## Como usar no celular
 
@@ -127,6 +141,8 @@ js/financas/           regras e cálculos, sem nada de tela
   diaristas.js         quem trabalha para o usuário: pessoas, dias, o que falta pagar
   previsao.js          valores a receber, avisos e previsão do mês
   metas.js             reserva de emergência e investimentos
+  calculadora.js       motor da calculadora: teclas, conta, porcentagem, resultado em centavos
+  lancamentos.js       números e movimentações que a calculadora mostra
   index.js             reúne tudo acima num só import
 
 js/interface/          peças reutilizadas pelas telas
@@ -141,7 +157,7 @@ js/interface/          peças reutilizadas pelas telas
 
 js/telas/              uma tela por arquivo (início, agenda, evento, ganhos, despesas,
                        diaristas, reserva, investimentos, distribuição, extrato, fontes,
-                       categorias, configurações, atualização…)
+                       categorias, configurações, atualização, calculadora…)
 tests/                 testes automatizados (abrir em um navegador com perfil limpo):
   test.html            regras financeiras
   ui-test.html         interface: clica, preenche e confere o resultado no banco
@@ -172,12 +188,14 @@ O banco não usa índices do IndexedDB: tudo é carregado para a memória ao abr
 | `investments` | investimentos cadastrados |
 | `workers` | pessoas que trabalham por dia para o usuário: nome, função, diária (banco versão 3) |
 | `workdays` | dias de trabalho dessas pessoas: `workerId`, data, função, valor, `status` (`aPagar` ou `pago`), `pagoEm` (banco versão 3) |
+| `calculos` | histórico da Calculadora Financeira: a conta (`pedacos` e `expressao`), o `resultado` em centavos, a anotação (`nota`) e `criadoEm` (banco versão 4) |
 | `audit` | registro de alterações |
 
 ### Regras principais
 
 - **Saldo disponível** = saldo inicial + recebimentos efetivados − valores separados − despesas pagas − diárias pagas a diaristas ± movimentações. Valores previstos e pendentes nunca entram.
 - **Diárias de quem trabalha para o usuário**: só saem do saldo quando o usuário toca em **Paguei** (data do pagamento em `pagoEm`). Entram nas despesas do período pelo dia trabalhado, no extrato como saída, na previsão do mês (as não pagas até o fim do mês) e no aviso **Diária a pagar** (dias até ontem, um aviso por pessoa). Apagar uma pessoa apaga os dias não pagos; se ela tiver dias pagos, fica marcada como excluída (`excluido: true`) e o histórico continua.
+- **Calculadora Financeira**: o histórico fica no banco (tabela `calculos`) e entra no backup. A conta em andamento e os filtros ficam só no aparelho (`localStorage`, chave `jiti-calculadora`): é o "cache da calculadora". Cálculos não mexem em nenhum saldo. Salvar um cálculo não entra no registro de alterações; apagar um cálculo ou o histórico inteiro, sim.
 - **Agendada**: diária marcada para depois de hoje que ainda não aconteceu. Ela não entra no **A receber** (no início, em Ganhos e na agenda aparece à parte, como "agendado"), só na previsão do mês. No dia do trabalho, ou se for marcada como realizada, passa a **a receber**. O mesmo vale para os diaristas: um dia futuro fica "Agendado" e só vira "A pagar" quando chega.
 - **A receber e atrasado**: dinheiro ainda não recebido fica como **a receber**, nunca atrasado por conta própria. Só fica **atrasado** quando o usuário informou uma previsão de pagamento e essa data já passou. Ao confirmar o recebimento ("Recebi"), passa a **recebido**.
 - **Fontes de renda e categorias de despesa**: criadas, editadas, excluídas e ordenadas pelo próprio usuário. Nomes repetidos não são aceitos. Excluir uma fonte ou categoria que já tem lançamentos não apaga nada: ela some das opções (`excluido: true`), mas os lançamentos antigos continuam mostrando o nome. Sem lançamentos, ela é apagada de verdade.

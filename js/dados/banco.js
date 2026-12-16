@@ -16,6 +16,7 @@
 //  investments  investimentos cadastrados
 //  workers      pessoas que trabalham por diária para o usuário: nome, função, diária (versão 3 do banco)
 //  workdays     dias de trabalho dessas pessoas: data, função, valor, pago ou a pagar (versão 3 do banco)
+//  calculos     histórico da Calculadora Financeira: a conta, o resultado e uma anotação (versão 4 do banco)
 //  audit        registro de alterações
 //
 // Não há índices no IndexedDB: ao abrir, o app carrega tudo para a memória (ver estado.js) e as buscas
@@ -23,9 +24,10 @@
 
 const NOME_DO_BANCO = 'jiti-financeiro';
 // Versão 2: nova tabela "categories". Versão 3: "workers" e "workdays" (Gerenciar Diárias).
+// Versão 4: "calculos" (histórico da Calculadora Financeira).
 // Ao abrir, o navegador cria só as tabelas que faltam; nada é apagado.
-const VERSAO_DO_BANCO = 3;
-export const TABELAS = ['settings', 'sources', 'categories', 'events', 'incomes', 'allocations', 'expenses', 'bills', 'moves', 'investments', 'workers', 'workdays', 'audit'];
+const VERSAO_DO_BANCO = 4;
+export const TABELAS = ['settings', 'sources', 'categories', 'events', 'incomes', 'allocations', 'expenses', 'bills', 'moves', 'investments', 'workers', 'workdays', 'calculos', 'audit'];
 
 let conexao;
 

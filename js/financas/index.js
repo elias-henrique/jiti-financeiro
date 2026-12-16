@@ -10,3 +10,5 @@ export * from './diaristas.js';
 export * from './despesas.js';
 export * from './previsao.js';
 export * from './metas.js';
+export * from './calculadora.js';
+export * from './lancamentos.js';

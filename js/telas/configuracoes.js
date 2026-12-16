@@ -9,10 +9,10 @@ import { registrarAcoes, registrarAcoesDeMudanca, avisar, confirmar, barraDoTopo
 /** Identifica os arquivos de backup deste app (campo "app" do JSON) */
 const IDENTIFICADOR_DO_APP = 'jiti-financeiro';
 /**
- * 2: inclui a tabela categories. 3: inclui workers e workdays (Gerenciar Diárias).
+ * 2: inclui a tabela categories. 3: inclui workers e workdays (Gerenciar Diárias). 4: inclui calculos (Calculadora Financeira).
  * Backups de versões anteriores continuam podendo ser restaurados (são convertidos ao carregar).
  */
-const VERSAO_DO_BACKUP = 3;
+const VERSAO_DO_BACKUP = 4;
 
 let armazenamentoPersistente = null;
 navigator.storage?.persisted?.().then(persistente => { armazenamentoPersistente = persistente; });

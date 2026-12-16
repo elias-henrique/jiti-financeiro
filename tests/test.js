@@ -7,8 +7,10 @@ import {
   listarCategoriasDeDespesa, categoriasParaEscolher, nomeDaCategoriaDeDespesa, usosDaCategoria,
   quandoAcontece, duracao, lembretesDasDiarias, diariasParaConfirmar, contagemDaAgenda, configDosLembretes, proximasDiarias,
   listarPessoas, pessoaPeloNome, grupoDaData, resumoDosDiaristas, diasAPagarDaPessoa, jaMarcado, extrato,
+  contaVazia, teclarNaConta, calcularConta, textoDaConta, contaTemOperacao, inserirValorNaConta, contaDaSoma, formatarResultado,
+  indicadoresDaCalculadora, lancamentosDoPeriodo,
 } from '../js/financas/index.js';
-import { lerDinheiro, somarMeses, hoje, somarDias, somar, moverNaOrdem, periodo, fimDoMes } from '../js/utilidades.js';
+import { lerDinheiro, somarMeses, hoje, somarDias, somar, moverNaOrdem, periodo, fimDoMes, deslocarReferencia } from '../js/utilidades.js';
 import { compararVersoes, lerVersaoPublicada, situacaoDaAtualizacao, novidadesEmHtml, procurarAtualizacao } from '../js/atualizacao.js';
 import { VERSAO_DO_APP } from '../js/versao.js';
 import { esconderValores } from '../js/interface/privacidade.js';
@@ -305,6 +307,56 @@ async function rodar() {
   confere('aviso de diária a pagar: só quem já trabalhou antes de hoje', avisos().filter(aviso => aviso.titulo === 'Diária a pagar').map(aviso => [aviso.texto, aviso.valor]), [['João', 15000]]);
   const previsaoComDiaristas = previsaoDoMes(), aPagarNoMes = somar(diasDoTeste.filter(dia => dia.status !== 'pago' && dia.data <= fimDoMes(dataHoje)), dia => dia.valor);
   confere('previsão do mês desconta as diárias a pagar', [previsaoComDiaristas.totalDiariasAPagar, previsaoComDiaristas.estimado], [aPagarNoMes, 85000 - aPagarNoMes]);
+
+  // ---- Calculadora Financeira: o motor (teclas, conta, porcentagem, valores do app) ----
+  const digitar = (teclas, conta = contaVazia()) => { for (const tecla of teclas) conta = teclarNaConta(conta, tecla); return conta; };
+  const resultadoDe = teclas => calcularConta(digitar(teclas).pedacos);
+  const depoisDoIgual = { pedacos: ['750'], aposIgual: true, anterior: '150 + 200 × 3' };
+  confere('calc: × e ÷ antes de + e − (150 + 200 × 3 = 750)', resultadoDe([...'150+200×3']), { valor: 75000 });
+  confere('calc: vários valores numa conta, com decimais', resultadoDe([...'1000−250−125,5+80']), { valor: 70450 });
+  confere('calc: conta com pontos de milhar', textoDaConta(digitar([...'1500,5+200']).pedacos), '1.500,5 + 200');
+  confere('calc: porcentagem soma e desconta (200 + 10% = 220; 750 − 10% = 675)', [resultadoDe([...'200+10%']), resultadoDe([...'750−10%'])], [{ valor: 22000 }, { valor: 67500 }]);
+  confere('calc: porcentagem de um valor (200 × 15% = 30)', resultadoDe([...'200×15%']), { valor: 3000 });
+  confere('calc: divisão arredonda nos centavos (10 ÷ 3 = 3,33)', resultadoDe([...'10÷3']), { valor: 333 });
+  confere('calc: sem erro de ponto flutuante (0,1 + 0,2 = 0,3)', resultadoDe([...'0,1+0,2']), { valor: 30 });
+  confere('calc: dividir por zero avisa', resultadoDe([...'5÷0']), { erro: 'Não dá para dividir por zero' });
+  confere('calc: número grande demais avisa', resultadoDe([...'999999999999×999999999999']), { erro: 'Número grande demais' });
+  confere('calc: operação sobrando no fim é ignorada; conta vazia', [resultadoDe([...'150+']), calcularConta([])], [{ valor: 15000 }, { vazia: true }]);
+  confere('calc: trocar a operação e começar com uma operação', [textoDaConta(digitar([...'5+×2']).pedacos), textoDaConta(digitar([...'−200']).pedacos)], ['5 × 2', '0 − 200']);
+  confere('calc: no máximo 2 casas e 12 dígitos', [textoDaConta(digitar([...'1,239']).pedacos), digitar([...'1234567890123']).pedacos[0]], ['1,23', '123456789012']);
+  confere('calc: tecla 00 e zero à esquerda', [digitar(['5', '00']).pedacos[0], digitar(['00', '7']).pedacos[0], digitar([...',5']).pedacos[0]], ['500', '7', '0,5']);
+  confere('calc: apagar o último e limpar tudo', [textoDaConta(digitar([...'12+3', '⌫', '⌫']).pedacos), digitar([...'12+3', 'C']).pedacos], ['12', []]);
+  confere('calc: só vai para o histórico com uma operação de verdade', ['150', '150+', '150+2', '50%'].map(teclas => contaTemOperacao(digitar([...teclas]).pedacos)), [false, false, true, false]);
+  confere('calc: depois do "=", número começa outra conta e operação continua', [digitar(['7'], depoisDoIgual).pedacos, digitar([...'+1'], depoisDoIgual).pedacos], [['7'], ['750', '+', '1']]);
+  confere('calc: valor do app entra somando; negativo vira subtração', textoDaConta(inserirValorNaConta(inserirValorNaConta(digitar([...'500']), 25050), -10000).pedacos), '500 + 250,50 − 100');
+  confere('calc: valor do app depois de um resultado começa outra conta', inserirValorNaConta(depoisDoIgual, 1000).pedacos, ['10']);
+  confere('calc: soma de uma lista com sinais', [textoDaConta(contaDaSoma([50000, -20000, 10050]).pedacos), calcularConta(contaDaSoma([50000, -20000, 10050]).pedacos)], ['500 − 200 + 100,50', { valor: 40050 }]);
+  confere('calc: resultado formatado', [formatarResultado(123456789), formatarResultado(-2050), formatarResultado(75000)], ['1.234.567,89', '−20,50', '750']);
+  confere('período de um dia', [periodo('dia', '2026-12-16'), deslocarReferencia('dia', '2026-12-31', 1)], [{ tipo: 'dia', inicio: '2026-12-16', fim: '2026-12-16', rotulo: 'Quarta, 16/12/2026' }, '2027-01-01']);
+
+  // ---- Calculadora Financeira: seus números e movimentações (datas relativas a hoje) ----
+  const emDias = dias => somarDias(dataHoje, dias);
+  await substituirTodosOsDados({
+    settings: [{ id: 'main', saldoInicial: 100000, metaReserva: 0, metaInvestMensal: 0 }],
+    sources: [{ id: 'eventos', nome: 'Eventos', tipo: 'diaria', diaria: 10000 }],
+    categories: [{ id: 'c1', nome: 'Mercado', cor: '#f5c451' }],
+    incomes: [{ id: 'r1', sourceId: 'eventos', valor: 50000, data: emDias(-1), status: 'recebido', descricao: 'Casamento' }, { id: 'p1', sourceId: 'eventos', valor: 7000, data: emDias(5), status: 'pendente' }],
+    events: [diariaDoTeste('e1', -1, 20000), diariaDoTeste('e2', 3, 30000)],
+    bills: [{ id: 'b1', nome: 'Compra do mês', categoriaId: 'c1', valor: 12000, venc: emDias(-1), status: 'paga', pagoEm: emDias(-1), pagoValor: 12000, conta: 'livre' },
+      { id: 'b2', nome: 'Luz', categoriaId: 'c1', valor: 8000, venc: emDias(2), status: 'pendente', conta: 'livre' }],
+    workers: [{ id: 'w1', nome: 'João', funcao: 'Pedreiro', diaria: 15000 }],
+    workdays: [trabalho('d1', 'w1', emDias(-2), 15000, emDias(-1)), trabalho('d2', 'w1', dataHoje, 15000), trabalho('d3', 'w1', emDias(1), 15000)],
+  });
+  const periodoLargo = { inicio: emDias(-40), fim: emDias(40) };
+  confere('calc: seus números (saldo, a receber, futuro, recebido, gasto, sobrou)', indicadoresDaCalculadora(periodoLargo),
+    { saldo: 100000 + 50000 - 12000 - 15000, aReceber: 20000, futuro: 30000 + 7000, recebido: 50000, gasto: 12000 + 15000, sobrou: 50000 - 27000 });
+  confere('calc: movimentações com a situação de cada uma, da mais nova à mais antiga', lancamentosDoPeriodo(periodoLargo).map(item => [item.chave, item.situacao, item.valor]), [
+    ['ganho:p1', 'agendado', 7000], ['evento:e2', 'agendado', 30000], ['cobranca:b2', 'aPagar', -8000], ['diaria:d3', 'agendado', -15000], ['diaria:d2', 'aPagar', -15000],
+    ['ganho:r1', 'recebido', 50000], ['evento:e1', 'aReceber', 20000], ['cobranca:b1', 'pago', -12000], ['diaria:d1', 'pago', -15000]]);
+  confere('calc: categorias das movimentações', [...new Set(lancamentosDoPeriodo(periodoLargo).map(item => item.categoria + '=' + item.rotuloDaCategoria))], ['fonte:eventos=Eventos', 'categoria:c1=Mercado', 'diaristas=Diaristas']);
+  confere('calc: sem a aba Diaristas, só as diárias já pagas entram', lancamentosDoPeriodo(periodoLargo, { comDiaristas: false }).filter(item => item.categoria === 'diaristas').map(item => item.chave), ['diaria:d1']);
+  confere('calc: movimentações de um dia', lancamentosDoPeriodo(periodo('dia', dataHoje)).map(item => item.chave), ['diaria:d2']);
+  confere('calc: histórico dos cálculos fica no banco e no backup', 'calculos' in exportarDados() && Array.isArray(exportarDados().calculos), true);
 
   // ---- Atualizador: versão publicada no GitHub (fetch simulado) ----
   confere('versões: mais nova, mais velha e iguais', [compararVersoes('1.2.0', '1.1.0'), compararVersoes('v1.10.0', '1.9.9'), compararVersoes('1.2.0', '1.3.0'), compararVersoes('1.2', 'v1.2.0')], [1, 1, -1, 0]);

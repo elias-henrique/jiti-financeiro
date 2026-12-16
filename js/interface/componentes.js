@@ -46,8 +46,8 @@ export const seletorDeCor = corAtual => `<div class="field"><span>Cor</span><div
 /** cor: '', 'green', 'red', 'amber' ou 'blue' (classes do CSS) */
 export const etiqueta = (texto, cor = '') => `<span class="badge ${cor}">${escaparHtml(texto)}</span>`;
 /** Situação de um pagamento, sempre com as mesmas palavras e cores em todo o app */
-const SITUACOES = { recebido: ['Recebido', 'green'], parcial: ['Parcial', 'blue'], aReceber: ['A receber', 'amber'], atrasado: ['Atrasado', 'red'], agendada: ['Agendada', ''], agendado: ['Agendado', ''] };
-/** situacao: 'recebido' | 'parcial' | 'aReceber' | 'atrasado' | 'agendada' (diária que ainda vai acontecer) | 'agendado' (ganho) */
+const SITUACOES = { recebido: ['Recebido', 'green'], parcial: ['Parcial', 'blue'], aReceber: ['A receber', 'amber'], atrasado: ['Atrasado', 'red'], agendada: ['Agendada', ''], agendado: ['Agendado', ''], pago: ['Pago', 'green'], aPagar: ['A pagar', 'amber'] };
+/** situacao: 'recebido' | 'parcial' | 'aReceber' | 'atrasado' | 'agendada' (diária que ainda vai acontecer) | 'agendado' (ganho) | 'pago' | 'aPagar' (despesas) */
 export const etiquetaDeSituacao = situacao => etiqueta(...SITUACOES[situacao]);
 export const vazio = texto => `<div class="empty">${escaparHtml(texto)}</div>`;
 /** fracao: de 0 a 1 */
@@ -76,10 +76,13 @@ export const linhaDeCadastro = ({ id, cor, titulo, detalhe, fim = '', acoes, pri
 // ---------- Seletor de período (semana / mês / ano) ----------
 const TIPOS_DE_PERIODO = [['semana', 'Semana'], ['mes', 'Mês'], ['ano', 'Ano']];
 
-/** filtros: { periodo: 'semana' | 'mes' | 'ano', referencia: 'AAAA-MM-DD' }. As ações levam o prefixo da tela. */
-export function seletorDePeriodo(filtros, prefixo) {
+/**
+ * filtros: { periodo: 'semana' | 'mes' | 'ano', referencia: 'AAAA-MM-DD' }. As ações levam o prefixo da tela.
+ * tipos: os períodos que aparecem, como [tipo, rótulo] (a calculadora também usa 'dia').
+ */
+export function seletorDePeriodo(filtros, prefixo, tipos = TIPOS_DE_PERIODO) {
   const p = periodo(filtros.periodo, filtros.referencia);
-  return `<div class="seg">${TIPOS_DE_PERIODO.map(([tipo, rotulo]) =>
+  return `<div class="seg">${tipos.map(([tipo, rotulo]) =>
     `<button class="${tipo === filtros.periodo ? 'on' : ''}" data-acao="${prefixo}-tipo-de-periodo" data-valor="${tipo}">${rotulo}</button>`).join('')}</div>
     <div class="pnav"><button class="icon-btn" data-acao="${prefixo}-periodo-anterior" aria-label="Anterior">${icone('esquerda')}</button>
     <button class="plabel" data-acao="${prefixo}-periodo-atual">${p.rotulo}</button>

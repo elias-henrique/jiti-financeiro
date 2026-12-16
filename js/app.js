@@ -22,11 +22,12 @@ import * as categorias from './telas/categorias.js';
 import * as configuracoes from './telas/configuracoes.js';
 import * as registro from './telas/registro.js';
 import * as atualizacao from './telas/atualizacao.js';
+import * as calculadora from './telas/calculadora.js';
 // Movimentações não têm tela própria, mas registram ações usadas em várias telas (depositar, aportar, usar valor separado…)
 import './telas/movimentacoes.js';
 
 /** Telas por nome no endereço (#/nome) */
-const TELAS = { inicio, agenda, evento, ganhos, despesas, diaristas, mais, previsao, reserva, investimentos, distribuicao, extrato, fontes, categorias, configuracoes, registro, atualizacao };
+const TELAS = { inicio, agenda, evento, ganhos, despesas, diaristas, mais, previsao, reserva, investimentos, distribuicao, extrato, fontes, categorias, configuracoes, registro, atualizacao, calculadora };
 /** Aba da barra inferior que fica marcada em telas que não são abas */
 const ABA_DA_TELA = { evento: 'agenda', previsao: 'mais', reserva: 'mais', investimentos: 'mais', distribuicao: 'mais', extrato: 'mais', fontes: 'mais', categorias: 'mais', configuracoes: 'mais', registro: 'mais', atualizacao: 'mais' };
 /** Telas que mostram "daqui a 2 h", "hoje"…: são redesenhadas a cada minuto para não ficarem desatualizadas */
@@ -41,6 +42,7 @@ function desenharAbas() {
   const abas = abasVisiveis(), chave = abas.map(aba => aba.tela).join();
   if (barraDeAbas.dataset.abas === chave) return;
   barraDeAbas.dataset.abas = chave;
+  barraDeAbas.dataset.quantas = abas.length;   // com muitas abas, o CSS diminui os nomes no celular
   barraDeAbas.innerHTML = abas.map(aba => `<a href="#/${aba.tela}" data-aba="${aba.tela}">${icone(aba.icone, 24)}<span>${aba.rotulo}</span></a>`).join('');
 }
 

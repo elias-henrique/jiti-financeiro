@@ -285,6 +285,7 @@ textarea { resize: vertical; min-height: 64px; }
 #tabbar a { flex: 1; min-width: 0; max-width: 108px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 9px; color: var(--dim); text-decoration: none; font-size: 11.5px; font-weight: 600; }
 #tabbar a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tabbar a.on { color: var(--text); }
+@media (max-width: 430px) { #tabbar[data-quantas="7"] a { font-size: 10.5px; letter-spacing: -.01em; } }
 #tabbar a { position: relative; }
 /* Número de diárias de hoje na aba Agenda (ponto: diária amanhã) */
 .tab-badge { position: absolute; top: 4px; left: calc(50% + 5px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px; background: var(--amber); color: #000; font-size: 11px; font-weight: 750; display: grid; place-items: center; border: 2px solid #000; line-height: 1; }
@@ -430,3 +431,73 @@ button.pendente-main { border: 0; background: none; font: inherit; color: inheri
 .hero-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -8px -8px 0 0; }
 .icon-btn.olho { color: var(--muted); }
 .icon-btn.olho[aria-pressed="true"] { color: var(--text); }
+
+/* Calculadora Financeira */
+.calc-titulo { font-size: 24px; }
+.calc { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 12px; }
+.calc-visor-moldura { position: relative; padding: 6px 6px 12px; }
+.calc-copiar { position: absolute; top: 4px; left: 4px; width: 38px; height: 38px; color: var(--muted); }
+.calc-visor { text-align: right; padding-left: 48px; min-height: 120px; display: flex; flex-direction: column; justify-content: flex-end; }
+.calc-anterior { min-height: 20px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.calc-conta { font-weight: 600; letter-spacing: -.02em; line-height: 1.15; overflow-wrap: anywhere; max-height: 3.5em; overflow-y: auto; color: #e4e4e7; }
+.calc-conta.tam-1 { font-size: 44px; } .calc-conta.tam-2 { font-size: 34px; } .calc-conta.tam-3 { font-size: 27px; } .calc-conta.tam-4 { font-size: 22px; }
+.calc-conta.resultado { color: var(--text); font-weight: 700; }
+.calc-previa { min-height: 30px; font-size: 22px; font-weight: 600; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+.calc-previa .neg { font-size: 15px; font-weight: 600; }
+.calc-teclas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.calc-tecla {
+  min-height: 58px; border: 0; border-radius: 16px; background: var(--card2); color: var(--text);
+  font: inherit; font-size: 25px; font-weight: 560; cursor: pointer; display: grid; place-items: center;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: transform .06s, background .06s;
+}
+.calc-tecla:active, .calc-tecla.apertada { transform: scale(.95); background: var(--line2); }
+.calc-tecla.op { background: #17241d; color: var(--green); font-size: 27px; }
+.calc-tecla.op:active, .calc-tecla.op.apertada { background: #1f3529; }
+.calc-tecla.limpar { color: var(--red); font-size: 22px; font-weight: 650; }
+.calc-tecla.apagar { color: var(--muted); }
+.calc-tecla.igual { background: var(--text); color: #000; font-size: 29px; font-weight: 650; }
+.calc-tecla.igual:active, .calc-tecla.igual.apertada { background: #d4d4d8; }
+.calc-tecla:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.calc-indicadores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+button.card { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.calc-ind { padding: 12px; display: flex; flex-direction: column; justify-content: flex-start; }
+.calc-ind .val { font-size: 15.5px; }
+.calc-ind:active { background: var(--card2); transform: scale(.98); }
+.calc-abas .dim { font-size: 12.5px; margin-left: 2px; }
+.calc-filtros { display: grid; gap: 10px; margin: 12px 0; }
+.calc-busca { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line2); border-radius: 14px; padding: 0 12px; color: var(--muted); }
+.calc-busca input { flex: 1; min-width: 0; background: none; border: 0; color: var(--text); font: inherit; font-size: 16px; padding: 12px 0; outline: none; }
+.calc-busca:focus-within { border-color: var(--muted); }
+.calc-categoria { margin: 0; }
+.calc-agrupar { display: flex; align-items: center; gap: 10px; }
+.calc-agrupar .seg { flex: 1; }
+.calc-agrupar .seg button { padding: 7px 4px; font-size: 13.5px; }
+.row-item.calc-item { padding: 6px 12px 6px 0; cursor: default; }
+.calc-item-main { display: block; flex: 1; min-width: 0; padding: 8px 0 8px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.calc-item-main:active { opacity: .7; }
+.calc-item-main > span { display: block; }
+.calc-item-conta { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.calc-item-resultado { font-size: 18px; font-weight: 650; margin-top: 1px; }
+.calc-total .calc-total-linha { font-size: 13px; margin-bottom: 4px; }
+.calc-total .grid3 { margin-top: 4px; }
+.calc-total .grid3 .num { font-weight: 620; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calc-detalhe { text-align: center; padding: 8px 0 4px; }
+.calc-detalhe-conta { color: var(--muted); font-size: 17px; overflow-wrap: anywhere; }
+.calc-detalhe-resultado { font-size: 40px; font-weight: 700; letter-spacing: -.03em; margin: 2px 0 6px; overflow-wrap: anywhere; }
+.escolha.perigo b { color: var(--red); }
+.escolha.perigo .ico { color: var(--red); }
+.escolha:disabled { opacity: .5; cursor: default; }
+@media (max-width: 370px) {
+  .calc-tecla { min-height: 52px; font-size: 22px; }
+  .calc-conta.tam-1 { font-size: 38px; }
+  .calc-ind { padding: 10px; }
+  .calc-ind .val { font-size: 14px; }
+}
+/* No computador: calculadora à esquerda (sempre à vista) e números, histórico e movimentações à direita */
+@media (min-width: 900px) {
+  #view[data-route^="#/calculadora"] { max-width: 1060px; }
+  .calc-tela { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; gap: 28px; align-items: start; }
+  .calc-coluna { position: sticky; top: 18px; }
+  .calc-dados > h2:first-child { margin-top: 0; }
+  .calc-tecla { min-height: 64px; }
+}

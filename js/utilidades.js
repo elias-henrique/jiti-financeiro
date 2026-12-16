@@ -93,9 +93,13 @@ export function diaRelativo(data) {
   return formatarData(data);
 }
 
-// ---------- Períodos (semana | mes | ano) ----------
+// ---------- Períodos (dia | semana | mes | ano) ----------
 /** Período que contém a data de referência: { tipo, inicio, fim, rotulo } */
 export function periodo(tipo, referencia) {
+  if (tipo === 'dia') {
+    const nome = DIAS_DA_SEMANA[lerDataIso(referencia).getDay()];
+    return { tipo, inicio: referencia, fim: referencia, rotulo: `${nome[0].toUpperCase()}${nome.slice(1)}, ${formatarData(referencia)}` };
+  }
   if (tipo === 'semana') {
     const inicio = inicioDaSemana(referencia), fim = somarDias(inicio, 6);
     return { tipo, inicio, fim, rotulo: `${formatarDiaMes(inicio)} – ${formatarData(fim)}` };
@@ -104,8 +108,9 @@ export function periodo(tipo, referencia) {
   if (tipo === 'ano') return { tipo, inicio: ano + '-01-01', fim: ano + '-12-31', rotulo: ano };
   return { tipo: 'mes', inicio: inicioDoMes(referencia), fim: fimDoMes(referencia), rotulo: `${MESES[+referencia.slice(5, 7) - 1]} ${ano}` };
 }
-/** Avança (n > 0) ou volta (n < 0) a data de referência em semanas, meses ou anos */
+/** Avança (n > 0) ou volta (n < 0) a data de referência em dias, semanas, meses ou anos */
 export function deslocarReferencia(tipo, referencia, n) {
+  if (tipo === 'dia') return somarDias(referencia, n);
   if (tipo === 'semana') return somarDias(referencia, 7 * n);
   if (tipo === 'ano') return `${+referencia.slice(0, 4) + n}-01-01`;
   return somarMeses(inicioDoMes(referencia), n);

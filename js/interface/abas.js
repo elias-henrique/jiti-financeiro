@@ -10,6 +10,7 @@ export const ABAS = [
   { tela: 'ganhos', icone: 'entrada', rotulo: 'Ganhos', descricao: 'O que você recebeu e ainda vai receber' },
   { tela: 'despesas', icone: 'saida', rotulo: 'Despesas', descricao: 'Contas e gastos' },
   { tela: 'diaristas', icone: 'pessoas', rotulo: 'Diaristas', descricao: 'Gerenciar Diárias: quem trabalha para você por dia' },
+  { tela: 'calculadora', icone: 'calculadora', rotulo: 'Calcular', descricao: 'Calculadora Financeira: contas, histórico e seus números' },
   { tela: 'mais', icone: 'mais', rotulo: 'Mais', descricao: 'Previsão, reserva, investimentos e extrato' },
 ];
 

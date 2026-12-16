@@ -375,7 +375,7 @@ async function rodar() {
   interruptorDaAba('ganhos').click();
   await aguardar(() => $('#tabbar [data-aba="ganhos"]'));
   interruptorDaAba('diaristas').click();
-  confere('mostrar de novo devolve as abas na ordem', await aguardar(() => $$('#tabbar [data-aba]').map(aba => aba.dataset.aba).join(',') === 'inicio,agenda,ganhos,despesas,diaristas,mais'), $$('#tabbar [data-aba]').map(aba => aba.dataset.aba).join(','));
+  confere('mostrar de novo devolve as abas na ordem', await aguardar(() => $$('#tabbar [data-aba]').map(aba => aba.dataset.aba).join(',') === 'inicio,agenda,ganhos,despesas,diaristas,calculadora,mais'), $$('#tabbar [data-aba]').map(aba => aba.dataset.aba).join(','));
 
   // 7d. Atualizador (só no APK): aviso no início, ponto na aba Mais, tela da atualização e "Procurar atualização"
   const versaoInstalada = (await import('../js/versao.js')).VERSAO_DO_APP;
@@ -452,6 +452,119 @@ async function rodar() {
   await irPara('#/ganhos');
   confere('ganhos: a diária agendada fica em "Agendado", fora do "A receber"', texto($('#view')).includes('Agendado') && $$('#view h2').find(titulo => titulo.textContent.startsWith('Agendado'))?.nextElementSibling?.nextElementSibling?.textContent.includes('Festa futura'));
 
+  // 7g. Calculadora Financeira: teclado, histórico, seus números, movimentações, cache e histórico
+  const motor = await import('../js/financas/calculadora.js');
+  const doBanco = async tabela => { const estadoDoTeste = await import('../js/dados/estado.js'); await estadoDoTeste.carregar(); return estadoDoTeste.listar(tabela); };
+  const teclarNaCalculadora = async teclas => { for (const tecla of teclas) $(`.calc-tecla[data-tecla="${tecla}"]`).click(); await esperar(30); };
+  const visor = () => texto($('#calc-conta')), previa = () => texto($('#calc-previa'));
+  const itensDoHistorico = () => $$('#calc-lista .calc-item');
+  const confirmarFolha = async textoDaFolha => { const confirmacao = await folhaCom(textoDaFolha); confirmacao.querySelector('[data-resposta="sim"]').click(); await folhasFechadas(); };
+  const ganhosAntesDaCalculadora = (await doBanco('incomes')).length;
+  await irPara('#/calculadora');
+  confere('aba "Calcular" na barra de baixo, marcada', !!$('#tabbar [data-aba="calculadora"].on') && $('#view h1').textContent === 'Calculadora Financeira');
+  confere('teclado com números, operações, porcentagem, apagar, limpar e igual', ['0', '00', '9', ',', '+', '−', '×', '÷', '%', '⌫', 'C', '='].every(tecla => $(`.calc-tecla[data-tecla="${tecla}"]`)));
+  await teclarNaCalculadora([...'150+200×3']);
+  confere('mostra a conta inteira e o resultado enquanto digita', visor() === '150 + 200 × 3' && previa() === '= 750', `${visor()} | ${previa()}`);
+  await teclarNaCalculadora(['=']);
+  confere('"=" mostra o resultado e a conta feita', await aguardar(() => visor() === '750' && texto($('.calc-anterior')) === '150 + 200 × 3 ='), `${visor()} | ${texto($('.calc-anterior'))}`);
+  const primeiroCalculo = await aguardar(() => itensDoHistorico().length === 1 && itensDoHistorico()[0]);
+  confere('cálculo guardado no histórico de hoje, com a hora', !!primeiroCalculo && texto(primeiroCalculo).includes('150 + 200 × 3') && texto(primeiroCalculo).includes('= 750') && /\d\d:\d\d/.test(texto(primeiroCalculo)) && $('#calc-lista .day-head')?.textContent.startsWith('Hoje'), primeiroCalculo && texto(primeiroCalculo));
+  confere('cálculo gravado no banco', (await doBanco('calculos')).some(calculo => calculo.resultado === 75000 && calculo.expressao === '150 + 200 × 3'));
+  await teclarNaCalculadora([...'+10%']);
+  confere('continua do resultado: 750 + 10% = 825', previa() === '= 825', previa());
+  await teclarNaCalculadora(['=']);
+  await aguardar(() => itensDoHistorico().length === 2);
+  await teclarNaCalculadora([...'5÷0']);
+  confere('dividir por zero avisa na hora', previa().includes('dividir por zero'), previa());
+  await teclarNaCalculadora(['=']);
+  await esperar(150);
+  confere('conta com erro não vai para o histórico', itensDoHistorico().length === 2 && textoDoAviso().includes('dividir por zero'), textoDoAviso());
+  await teclarNaCalculadora(['C']);
+  confere('C limpa a conta', visor() === '0' && previa() === '', visor());
+  const apertarNoTeclado = tecla => documento().dispatchEvent(new (janela().KeyboardEvent)('keydown', { key: tecla, bubbles: true }));
+  for (const tecla of ['1', '2', '*', '3', 'Enter']) apertarNoTeclado(tecla);
+  confere('teclado do computador: 12 * 3 Enter = 36', await aguardar(() => visor() === '36' && itensDoHistorico().length === 3), visor());
+  apertarNoTeclado('Escape');
+  confere('Esc limpa a conta', visor() === '0', visor());
+
+  const indicador = rotulo => $$('.calc-ind').find(cartao => cartao.querySelector('.label').textContent === rotulo);
+  confere('seus números: saldo, a receber, futuro, recebido, gasto e sobrou', ['Saldo disponível', 'A receber', 'Futuro', 'Recebido', 'Gasto', 'Sobrou'].every(indicador));
+  confere('saldo disponível igual ao do início (R$ 160,00)', texto(indicador('Saldo disponível').querySelector('.val')) === 'R$ 160,00', texto(indicador('Saldo disponível')));
+  indicador('Saldo disponível').click();
+  await teclarNaCalculadora([...'−60']);
+  confere('tocar no saldo põe o valor na conta (160 − 60 = 100)', visor() === '160 − 60' && previa() === '= 100', `${visor()} | ${previa()}`);
+  await irPara('#/inicio');
+  await irPara('#/calculadora');
+  confere('a conta em andamento continua depois de sair e voltar (cache)', visor() === '160 − 60' && JSON.parse(janela().localStorage.getItem('jiti-calculadora')).conta.pedacos.join(' ') === '160 − 60', visor());
+
+  /** Digita na busca (o campo é procurado de novo: a tela é redesenhada depois de salvar) */
+  const procurar = valor => { const campo = $('#calc-busca'); campo.value = valor; campo.dispatchEvent(new Event('input', { bubbles: true })); return campo; };
+  const busca = procurar('825');
+  confere('busca no histórico filtra enquanto digita (sem redesenhar o campo)', await aguardar(() => itensDoHistorico().length === 1 && texto(itensDoHistorico()[0]).includes('825')) && $('#calc-busca') === busca);
+  itensDoHistorico()[0].querySelector('[data-acao="calc-inserir"]').click();
+  confere('"Usar" põe o resultado antigo na conta', visor() === '160 − 60 + 825' && previa() === '= 925', `${visor()} | ${previa()}`);
+  procurar('');
+  await aguardar(() => itensDoHistorico().length === 3);
+  $$('#calc-lista .calc-item-main').find(botao => texto(botao).includes('= 750')).click();
+  folha = await folhaCom('Cálculo');
+  confere('cálculo antigo abre com usar, refazer, copiar, anotar e apagar', ['usar', 'refazer', 'copiar', 'apagar'].every(acao => folha.querySelector(`[data-calc-acao="${acao}"]`)) && texto(folha).includes('150 + 200 × 3 ='));
+  preencher(folha, 'nota', 'Material da obra');
+  folha.querySelector('[data-calc-form]').requestSubmit();
+  await folhasFechadas();
+  procurar('OBRA');
+  const comNota = await aguardar(() => itensDoHistorico().length === 1 && itensDoHistorico()[0]);
+  confere('anotação aparece no histórico e entra na busca', !!comNota && texto(comNota).includes('Material da obra') && texto(comNota).includes('= 750'), comNota && texto(comNota));
+  $('#calc-lista .calc-item-main').click();
+  folha = await folhaCom('Cálculo');
+  folha.querySelector('[data-calc-acao="refazer"]').click();
+  await folhasFechadas();
+  confere('"Refazer a conta" volta a conta antiga para a calculadora', visor() === '150 + 200 × 3', visor());
+  $('#calc-lista .calc-item-main').click();
+  folha = await folhaCom('Cálculo');
+  folha.querySelector('[data-calc-acao="apagar"]').click();
+  await confirmarFolha('Apagar este cálculo');
+  confere('apagar um cálculo pede confirmação e tira só ele', await aguardar(() => textoDoAviso().includes('Cálculo apagado')) && (await doBanco('calculos')).length === 2);
+  procurar('');
+  $('[data-acao="calc-quando"][data-valor="hoje"]').click();
+  confere('filtro "Hoje" do histórico', await aguardar(() => $('[data-acao="calc-quando"][data-valor="hoje"]').classList.contains('on') && itensDoHistorico().length === 2));
+  $('[data-acao="calc-agrupar"][data-valor="mes"]').click();
+  confere('organizar o histórico por mês', await aguardar(() => $('#calc-lista .day-head')?.textContent.startsWith('Este mês')), $('#calc-lista .day-head')?.textContent);
+
+  $('[data-acao="calc-lista"][data-valor="lancamentos"]').click();
+  $('[data-acao="calc-tipo-de-periodo"][data-valor="ano"]').click();
+  const totalDasMovimentacoes = await aguardar(() => $('.calc-total'));
+  const valoresDasLinhas = () => $$('#calc-lista .row-item[data-acao="calc-inserir"]').map(linha => Number(linha.dataset.valor));
+  confere('movimentações do ano com entradas, saídas e resultado', !!totalDasMovimentacoes && valoresDasLinhas().length > 2 && ['Entradas', 'Saídas', 'Resultado'].every(rotulo => texto(totalDasMovimentacoes).includes(rotulo)));
+  $('[data-acao="calc-situacao"][data-valor="pago"]').click();
+  confere('filtro por situação: só as pagas', await aguardar(() => $$('#calc-lista .row-item').length && $$('#calc-lista .row-item').every(linha => linha.querySelector('.badge')?.textContent === 'Pago')));
+  $('[data-acao="calc-situacao"][data-valor="todas"]').click();
+  await aguardar(() => $('[data-acao="calc-situacao"][data-valor="todas"].on'));
+  const seletorDeCategoria = $('select[data-ao-mudar="calc-categoria"]');
+  const diaristas = [...seletorDeCategoria.options].find(opcao => opcao.value === 'diaristas');
+  confere('categorias das movimentações no filtro', !!diaristas && seletorDeCategoria.options.length > 2);
+  seletorDeCategoria.value = 'diaristas';
+  seletorDeCategoria.dispatchEvent(new Event('change', { bubbles: true }));
+  confere('filtro por categoria: só diaristas', await aguardar(() => $$('#calc-lista .row-item').length && $$('#calc-lista .row-item').every(linha => texto(linha).includes('Diária de'))));
+  const esperado = valoresDasLinhas().reduce((total, valor) => total + valor, 0);
+  $('[data-acao="calc-somar"]').click();
+  const contaSomada = JSON.parse(janela().localStorage.getItem('jiti-calculadora')).conta.pedacos;
+  confere('"Somar na calculadora" monta a conta com os valores filtrados', motor.calcularConta(contaSomada).valor === esperado && visor() === motor.textoDaConta(contaSomada), `${visor()} ≠ ${esperado}`);
+
+  $('[data-acao="calc-opcoes"]').click();
+  folha = await folhaCom('Opções da calculadora');
+  folha.querySelector('[data-calc-opcao="cache"]').click();
+  await confirmarFolha('Limpar o cache');
+  confere('limpar o cache zera a conta e os filtros, e mantém o histórico', await aguardar(() => visor() === '0' && $('[data-acao="calc-lista"][data-valor="historico"]').classList.contains('on') && itensDoHistorico().length === 2) && !janela().localStorage.getItem('jiti-calculadora'));
+  $('[data-acao="calc-opcoes"]').click();
+  folha = await folhaCom('Opções da calculadora');
+  folha.querySelector('[data-calc-opcao="historico"]').click();
+  const confirmacaoDoHistorico = await folhaCom('Apagar todo o histórico da calculadora');
+  confere('apagar o histórico pede confirmação', !!confirmacaoDoHistorico && texto(confirmacaoDoHistorico).includes('não pode ser desfeita'));
+  confirmacaoDoHistorico.querySelector('[data-resposta="sim"]').click();
+  await folhasFechadas();
+  confere('histórico apagado, dados financeiros intactos', await aguardar(() => !itensDoHistorico().length) && !(await doBanco('calculos')).length && (await doBanco('incomes')).length === ganhosAntesDaCalculadora);
+  confere('apagar o histórico fica no registro de alterações', (await doBanco('audit')).some(registro => registro.msg.startsWith('Histórico da calculadora apagado (2 cálculos)')));
+
   // 8. Confere no banco (instância separada do estado)
   const estado = await import('../js/dados/estado.js');
   const financas = await import('../js/financas/index.js');
@@ -467,7 +580,7 @@ async function rodar() {
   confere('saldo disponível = 50 + 300 − 90 − 100 (diária paga)', saldo.livre === 5000 + 30000 - 9000 - 10000, saldo.livre);
 
   // 9. Todas as telas desenham sem erro e sem travessão
-  for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'diaristas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'categorias', 'configuracoes', 'registro', 'atualizacao']) {
+  for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'diaristas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'categorias', 'configuracoes', 'registro', 'atualizacao', 'calculadora']) {
     await irPara('#/' + tela);
     const conteudo = $('#view').textContent;
     confere('tela ' + tela, !conteudo.includes('Erro ao exibir') && conteudo.length > 50 && (tela === 'registro' || !conteudo.includes('—')));
