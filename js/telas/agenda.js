@@ -2,9 +2,9 @@
 // (hoje, amanhã, próximos dias), confirmação das que já passaram, histórico e cadastro.
 // Também mostra os dias de quem trabalha para o usuário (Gerenciar Diárias): quem vem, o que faz e quanto pagar.
 import { listar, obter, salvar } from '../dados/estado.js';
-import { resumoDoPagamento, totalDoEvento, pagamentosDoEvento, compararPorDataEHora, STATUS_DO_EVENTO, atividadesPorDiaria, atividadeDoEvento, nomeDaFonte, corDaFonte, prepararGanho, quandoAcontece, proximasDiarias, diariasParaConfirmar, diasDeTrabalho, grupoDaData } from '../financas/index.js';
+import { resumoDoPagamento, totalDoEvento, pagamentosDoEvento, compararPorDataEHora, STATUS_DO_EVENTO, atividadesPorDiaria, atividadeDoEvento, nomeDaFonte, corDaFonte, prepararGanho, quandoAcontece, proximasDiarias, diariasParaConfirmar, diasDeTrabalho, diaCancelado, grupoDaData } from '../financas/index.js';
 import { emReais, quantidade, formatarData, hoje, somarMeses, inicioDoMes, fimDoMes, lerDataIso, doisDigitos, MESES, MESES_CURTOS, diaRelativo, gerarId, escaparHtml, lerDinheiro, paraCampoDeDinheiro, somar } from '../utilidades.js';
-import { registrarAcoes, abrirFolha, avisar, atualizarTela, etiqueta, etiquetaDeSituacao, vazio, campoDinheiro, campoTexto, campoSelecao, campoAreaDeTexto, opcoesSegmentadas, caixaDeMarcacao, botaoAdicionar, icone, abaVisivel, botaoDosValores } from '../interface/index.js';
+import { registrarAcoes, abrirFolha, avisar, atualizarTela, etiqueta, etiquetaDeSituacao, vazio, campoDinheiro, campoTexto, campoSelecao, campoAreaDeTexto, opcoesSegmentadas, caixaDeMarcacao, botaoAdicionar, icone, abaVisivel, botaoDosValores, campoDeExtras, ligarExtras, lerExtras, somaDosExtrasDigitados } from '../interface/index.js';
 import { COR } from '../cores.js';
 import { abrirFormularioDeFonte } from './fontes.js';
 import { mostrarDistribuicao } from './ganhos.js';
@@ -159,8 +159,10 @@ function calendario(eventosDoMes, trabalhosDoMes) {
 export function renderizar() {
   const agora = new Date(), dataHoje = hoje(), eventos = listar('events'), fimDoMesDaTela = fimDoMes(tela.mes);
   const doMes = eventos.filter(evento => evento.data >= tela.mes && evento.data <= fimDoMesDaTela);
-  // Com a aba Diaristas escondida, quem trabalha para o usuário também some da agenda (os dados continuam guardados)
-  const trabalhos = abaVisivel('diaristas') ? diasDeTrabalho() : [], trabalhosDoMes = trabalhos.filter(dia => dia.data >= tela.mes && dia.data <= fimDoMesDaTela);
+  // Com a aba Diaristas escondida, quem trabalha para o usuário também some da agenda (os dados continuam guardados).
+  // Dias cancelados não entram no calendário, no total nem nos próximos dias; só na lista do dia tocado.
+  const trabalhos = abaVisivel('diaristas') ? diasDeTrabalho() : [], trabalhosAtivos = trabalhos.filter(dia => !diaCancelado(dia));
+  const trabalhosDoMes = trabalhosAtivos.filter(dia => dia.data >= tela.mes && dia.data <= fimDoMesDaTela);
   const ativos = doMes.filter(evento => evento.status !== 'cancelado');
   const resumos = ativos.map(evento => resumoDoPagamento(evento));
   // "A receber" só soma as diárias já trabalhadas; as que ainda vão acontecer aparecem como agendadas
@@ -175,7 +177,7 @@ export function renderizar() {
 
   const doDiaSelecionado = tela.diaSelecionado ? eventos.filter(evento => evento.data === tela.diaSelecionado).sort(compararPorDataEHora) : null;
   const trabalhosDoDiaSelecionado = tela.diaSelecionado ? trabalhos.filter(dia => dia.data === tela.diaSelecionado) : [];
-  const proximosTrabalhos = tela.aba === 'proximas' ? trabalhos.filter(dia => dia.data >= dataHoje) : [];
+  const proximosTrabalhos = tela.aba === 'proximas' ? trabalhosAtivos.filter(dia => dia.data >= dataHoje) : [];
   const paraConfirmar = diariasParaConfirmar(agora);
   const semAtividade = !atividadesPorDiaria().length;
 
@@ -198,11 +200,6 @@ export function renderizar() {
 }
 
 // ---------- Formulário do evento (diária) ----------
-const linhaDeExtra = (extra = { desc: '', valor: null }) => `<div class="extra-row">
-  <input name="extraDescricao" placeholder="Descrição" value="${escaparHtml(extra.desc)}">
-  <div class="money"><em>R$</em><input name="extraValor" inputmode="decimal" placeholder="0,00" value="${extra.valor != null ? paraCampoDeDinheiro(extra.valor) : ''}"></div>
-  <button type="button" class="icon-btn" data-extra-remover aria-label="Remover">✕</button></div>`;
-
 const rotuloDaDiaria = atividade => `Valor da diária <em class="dim">(padrão de ${escaparHtml(atividade?.nome || 'sua fonte')}: ${emReais(atividade?.diaria || 0)})</em>`;
 
 /** Cadastro e edição de um evento. dataInicial preenche a data de um evento novo. */
@@ -225,8 +222,7 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
     ${campoTexto('local', 'Local', valores.local, 'text', 'placeholder="Endereço ou nome do local"')}
     <div id="evento-diaria">${campoDinheiro('diaria', rotuloDaDiaria(obter('sources', atividadeId)), valores.diaria)}</div>
     ${caixaDeMarcacao('padrao', 'Usar este valor como diária padrão desta fonte de renda', false)}
-    <div class="field"><span>Valores extras <em class="dim">(opcional)</em></span><div id="evento-extras">${(valores.extras || []).map(extra => linhaDeExtra(extra)).join('')}</div>
-      <div class="chips"><button type="button" class="chip" data-extra-adicionar="Hora extra">+ Hora extra</button><button type="button" class="chip" data-extra-adicionar="Adicional">+ Adicional</button><button type="button" class="chip" data-extra-adicionar="">+ Outro valor</button></div></div>
+    ${campoDeExtras(valores.extras, 'evento-extras')}
     <div class="total-line"><span>Total (diária + extras)</span><strong id="evento-total" class="num"></strong></div>
     ${opcoesSegmentadas('status', Object.entries(STATUS_DO_EVENTO), valores.status, 'Status')}
     ${novo ? caixaDeMarcacao('pago', 'Já recebi o valor total', false) : ''}
@@ -238,12 +234,11 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
   abrirFolha({
     titulo: novo ? 'Nova diária' : 'Editar diária', conteudo,
     aoMontar(corpo, fechar) {
-      const form = corpo.querySelector('form'), caixaDeExtras = corpo.querySelector('#evento-extras'), campos = form.elements;
+      const form = corpo.querySelector('form'), campos = form.elements;
       let diariaEditada = !novo;
       const atualizarTotal = () => {
         const diaria = lerDinheiro(campos.diaria.value) || 0;
-        const extras = somar([...form.querySelectorAll('[name=extraValor]')], campoDoExtra => lerDinheiro(campoDoExtra.value) || 0);
-        corpo.querySelector('#evento-total').textContent = emReais(diaria + extras);
+        corpo.querySelector('#evento-total').textContent = emReais(diaria + somaDosExtrasDigitados(form));
       };
       form.addEventListener('input', ev => { if (ev.target.name === 'diaria') diariaEditada = true; atualizarTotal(); });
       // "Já recebi o valor total": não precisa de previsão de pagamento
@@ -254,14 +249,7 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
         corpo.querySelector('#evento-diaria .field > span').innerHTML = rotuloDaDiaria(atividade);
         if (!diariaEditada) { campos.diaria.value = paraCampoDeDinheiro(atividade?.diaria || 0); atualizarTotal(); }
       });
-      form.addEventListener('click', ev => {
-        const adicionar = ev.target.closest('[data-extra-adicionar]'), remover = ev.target.closest('[data-extra-remover]');
-        if (adicionar) {
-          caixaDeExtras.insertAdjacentHTML('beforeend', linhaDeExtra({ desc: adicionar.dataset.extraAdicionar, valor: null }));
-          caixaDeExtras.lastElementChild.querySelector('[name=extraValor]').focus();
-        }
-        if (remover) { remover.closest('.extra-row').remove(); atualizarTotal(); }
-      });
+      ligarExtras(form, atualizarTotal);
       atualizarTotal();
 
       form.onsubmit = async ev => {
@@ -271,12 +259,8 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
         if (!nome) return avisar('Informe a descrição');
         const diaria = lerDinheiro(dados.get('diaria'));
         if (isNaN(diaria) || diaria < 0) return avisar('Valor da diária inválido');
-        const descricoesDosExtras = dados.getAll('extraDescricao'), valoresDosExtras = dados.getAll('extraValor'), extras = [];
-        for (let i = 0; i < valoresDosExtras.length; i++) {
-          const valor = lerDinheiro(valoresDosExtras[i]);
-          if (valoresDosExtras[i].trim() && isNaN(valor)) return avisar('Valor de extra inválido');
-          if (valor) extras.push({ desc: descricoesDosExtras[i].trim() || 'Extra', valor });
-        }
+        const { extras, erro } = lerExtras(form);
+        if (erro) return avisar(erro);
         const atividade = obter('sources', dados.get('sourceId'));
         const agora = new Date().toISOString();
         const registro = {

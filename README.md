@@ -15,8 +15,12 @@ Aplicativo pessoal de finanças para qualquer tipo de trabalhador: quem recebe p
 A aba **Diaristas** abre a tela **Gerenciar Diárias**:
 
 - **Marcar diária:** escreva o nome da pessoa ou toque nela se já trabalhou antes. Toque no que ela faz (Pedreiro, Ajudante, Pintor, Eletricista, Encanador, Diarista, Empregada doméstica) ou escreva outra função. Informe quanto ela ganha por dia e toque nos dias do calendário; dá para escolher vários dias de uma vez. O total aparece embaixo antes de salvar. Os dias em que a pessoa já está marcada aparecem com um ponto e não são marcados de novo.
+- **Diária padrão:** o valor por dia vem preenchido com a diária padrão da pessoa. Para mudar só esses dias, basta trocar o valor. Para passar a usar o valor novo nas próximas vezes, marque **Usar este valor como diária padrão**.
+- **Mais detalhes (opcional):** o formulário mostra só o essencial. Um toque em **Mais detalhes** abre os mesmos campos da diária própria: descrição, horário, local, valores extras com o motivo (**+ Hora extra**, **+ Adicional**, **+ Outro valor**), status (Confirmada, Realizada ou Cancelada), previsão de pagamento e observações. **Já paguei** fica sempre à vista.
 - **A tela mostra** quem trabalha hoje (com o botão **Paguei**), quem já trabalhou e falta pagar, os próximos dias (Amanhã, Próximos 7 dias, Mais adiante), as pessoas e os últimos pagamentos.
-- **Tocar num dia** abre o dia, com as opções Paguei, Mudar (função, valor, data) e Apagar dia. **Tocar numa pessoa** mostra todos os dias dela e o botão **Paguei tudo**.
+- **Tocar num dia** abre o dia com tudo o que foi informado: descrição, dia e horário, local, status, diária, cada extra com o motivo, total, pagamento e observações. Ali ficam as opções Paguei, Mudar e Apagar dia. **Tocar numa pessoa** mostra todos os dias dela e o botão **Paguei tudo**.
+- **Situação de cada dia:** **Agendado** (o dia ainda não chegou), **A pagar** (já trabalhou e não recebeu), **Atrasado** (a previsão de pagamento passou), **Pago** ou **Cancelada** (valor riscado, nada a pagar).
+- **Planilha do mês:** mostra quanto deu o mês, quanto já foi pago, quanto falta pagar do trabalho já feito e quanto ainda vai pagar dos dias agendados, por pessoa. **Baixar planilha** salva um arquivo que abre no Excel e no Google Planilhas. **Enviar pelo WhatsApp, e-mail…** abre o compartilhar do celular. A planilha começa com o resumo do mês, depois tem um dia por linha (data, pessoa, o que faz, descrição, horário, local, diária, extras e motivo, total, **Trabalho feito?**, **Pago?**, previsão de pagamento e observações) e termina com o resumo de cada pessoa.
 - **Na agenda:** os dias aparecem sozinhos com quem trabalha, a função e o valor a pagar. No calendário, a cor violeta marca os dias com diaristas. O **+ Diária** da agenda pergunta se é um trabalho seu ou alguém que vai trabalhar para você.
 - **No início:** o bloco "Trabalham para você hoje" e o aviso **Diária a pagar** para quem já trabalhou e ainda não recebeu.
 
@@ -138,7 +142,8 @@ js/financas/           regras e cálculos, sem nada de tela
   eventos.js           diárias da agenda e seus pagamentos
   agenda.js            quando cada diária acontece (hoje, em breve, amanhã…) e a lista de lembretes
   despesas.js          recorrência e geração das cobranças
-  diaristas.js         quem trabalha para o usuário: pessoas, dias, o que falta pagar
+  diaristas.js         quem trabalha para o usuário: pessoas, dias, situação de cada dia, o que falta pagar
+  planilhas.js         planilha do mês dos diaristas (arquivo CSV para Excel e Google Planilhas)
   previsao.js          valores a receber, avisos e previsão do mês
   metas.js             reserva de emergência e investimentos
   calculadora.js       motor da calculadora: teclas, conta, porcentagem, resultado em centavos
@@ -151,7 +156,8 @@ js/interface/          peças reutilizadas pelas telas
   privacidade.js       olhinho: esconder e mostrar os valores
   acoes.js             cliques e mudanças (data-acao, data-ao-mudar)
   folhas.js            folhas que sobem de baixo, confirmação e aviso
-  componentes.js       campos, cartões, seletor de período
+  componentes.js       campos, cartões, valores extras, seletor de período
+  arquivos.js          salvar ou compartilhar um arquivo (backup, planilha) no APK e no navegador
   graficos.js          gráficos em SVG
   index.js             reúne tudo acima num só import
 
@@ -187,14 +193,14 @@ O banco não usa índices do IndexedDB: tudo é carregado para a memória ao abr
 | `moves` | depósitos, retiradas, aportes, resgates e rendimentos |
 | `investments` | investimentos cadastrados |
 | `workers` | pessoas que trabalham por dia para o usuário: nome, função, diária (banco versão 3) |
-| `workdays` | dias de trabalho dessas pessoas: `workerId`, data, função, valor, `status` (`aPagar` ou `pago`), `pagoEm` (banco versão 3) |
+| `workdays` | dias de trabalho dessas pessoas: `workerId`, data, função, `valor` (o **total** do dia: diária + extras), `status` (`aPagar` ou `pago`), `pagoEm` (banco versão 3). Opcionais: `diaria`, `extras` (`[{ desc, valor }]`, `desc` é o motivo), `descricao`, `hora`, `local`, `andamento` (`confirmado`, `realizado` ou `cancelado`), `previsto` (previsão de pagamento) e `obs`. Dias marcados antes desses campos não os têm: a diária é o próprio valor |
 | `calculos` | histórico da Calculadora Financeira: a conta (`pedacos` e `expressao`), o `resultado` em centavos, a anotação (`nota`) e `criadoEm` (banco versão 4) |
 | `audit` | registro de alterações |
 
 ### Regras principais
 
 - **Saldo disponível** = saldo inicial + recebimentos efetivados − valores separados − despesas pagas − diárias pagas a diaristas ± movimentações. Valores previstos e pendentes nunca entram.
-- **Diárias de quem trabalha para o usuário**: só saem do saldo quando o usuário toca em **Paguei** (data do pagamento em `pagoEm`). Entram nas despesas do período pelo dia trabalhado, no extrato como saída, na previsão do mês (as não pagas até o fim do mês) e no aviso **Diária a pagar** (dias até ontem, um aviso por pessoa). Apagar uma pessoa apaga os dias não pagos; se ela tiver dias pagos, fica marcada como excluída (`excluido: true`) e o histórico continua.
+- **Diárias de quem trabalha para o usuário**: só saem do saldo quando o usuário toca em **Paguei** (data do pagamento em `pagoEm`). Entram nas despesas do período pelo dia trabalhado, no extrato como saída, na previsão do mês (as não pagas até o fim do mês; com previsão de pagamento, vale a data prevista) e no aviso **Diária a pagar** (um aviso por pessoa: dias até ontem sem previsão, ou com a previsão vencida; o aviso fica vermelho quando a previsão passou). Um dia **cancelado** e não pago não conta em nada disso; se já tinha sido pago, o pagamento continua nas despesas. Um dia marcado como **realizado** antes da data já entra em "falta pagar". Apagar uma pessoa apaga os dias não pagos; se ela tiver dias pagos, fica marcada como excluída (`excluido: true`) e o histórico continua.
 - **Calculadora Financeira**: o histórico fica no banco (tabela `calculos`) e entra no backup. A conta em andamento e os filtros ficam só no aparelho (`localStorage`, chave `jiti-calculadora`): é o "cache da calculadora". Cálculos não mexem em nenhum saldo. Salvar um cálculo não entra no registro de alterações; apagar um cálculo ou o histórico inteiro, sim.
 - **Agendada**: diária marcada para depois de hoje que ainda não aconteceu. Ela não entra no **A receber** (no início, em Ganhos e na agenda aparece à parte, como "agendado"), só na previsão do mês. No dia do trabalho, ou se for marcada como realizada, passa a **a receber**. O mesmo vale para os diaristas: um dia futuro fica "Agendado" e só vira "A pagar" quando chega.
 - **A receber e atrasado**: dinheiro ainda não recebido fica como **a receber**, nunca atrasado por conta própria. Só fica **atrasado** quando o usuário informou uma previsão de pagamento e essa data já passou. Ao confirmar o recebimento ("Recebi"), passa a **recebido**.

@@ -4,7 +4,7 @@ import { configuracoes, salvarConfiguracoes, exportarDados, substituirTodosOsDad
 import { listarFontes, listarCategoriasDeDespesa, percentualAtivo, configDosLembretes, OPCOES_DE_ANTECEDENCIA, HORA_DA_VESPERA, lembretesDasDiarias } from '../financas/index.js';
 import { lembretesDisponiveis, notificacoesLiberadas, abrirAjustesDeNotificacao, enviarLembreteDeTeste } from '../celular.js';
 import { emReais, emPercentual, hoje, lerDinheiro } from '../utilidades.js';
-import { registrarAcoes, registrarAcoesDeMudanca, avisar, confirmar, barraDoTopo, linhaDeValor, icone, campoDinheiro, campoSelecao, itemDeMenu, interruptor, ABAS, abaVisivel, abasOcultas } from '../interface/index.js';
+import { registrarAcoes, registrarAcoesDeMudanca, avisar, confirmar, barraDoTopo, linhaDeValor, icone, campoDinheiro, campoSelecao, itemDeMenu, interruptor, ABAS, abaVisivel, abasOcultas, entregarArquivo } from '../interface/index.js';
 
 /** Identifica os arquivos de backup deste app (campo "app" do JSON) */
 const IDENTIFICADOR_DO_APP = 'jiti-financeiro';
@@ -122,31 +122,8 @@ async function exportarBackup(compartilhar) {
   const agora = new Date().toISOString();
   await salvarConfiguracoes({ lastBackup: agora }, 'Backup exportado');
   const backup = { app: IDENTIFICADOR_DO_APP, version: VERSAO_DO_BACKUP, exportedAt: agora, data: exportarDados() };
-  const nomeDoArquivo = `jiti-financeiro-backup-${hoje()}.json`;
-  // No app Android (APK), salvar e compartilhar são feitos pelo próprio Android
-  if (window.JitiAndroid) {
-    const json = JSON.stringify(backup);
-    if (compartilhar && window.JitiAndroid.compartilharArquivo(nomeDoArquivo, json)) return;
-    const local = window.JitiAndroid.salvarArquivo(nomeDoArquivo, json);
-    avisar(local ? `Backup salvo em ${local}` : 'Não foi possível salvar o backup');
-    return;
-  }
-  const conteudo = new Blob([JSON.stringify(backup)], { type: 'application/json' });
-  if (compartilhar) {
-    const arquivo = new File([conteudo], nomeDoArquivo, { type: 'application/json' });
-    if (navigator.canShare?.({ files: [arquivo] })) {
-      try { await navigator.share({ files: [arquivo], title: 'Backup Jiti Financeiro' }); return; } catch (erro) { if (erro.name === 'AbortError') return; }
-    }
-    avisar('Compartilhamento indisponível; baixando o arquivo');
-  }
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(conteudo);
-  link.download = nomeDoArquivo;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-  avisar('Backup salvo em Downloads');
+  const resultado = await entregarArquivo({ nome: `jiti-financeiro-backup-${hoje()}.json`, conteudo: JSON.stringify(backup), tipo: 'application/json', compartilhar, titulo: 'Backup Jiti Financeiro' });
+  if (resultado.local !== undefined) avisar(resultado.local ? `Backup salvo em ${resultado.local}` : 'Não foi possível salvar o backup');
 }
 
 export function renderizar() {

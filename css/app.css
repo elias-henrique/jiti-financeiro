@@ -126,6 +126,17 @@ a.card:active { background: var(--card2); }
 .kv + .kv { border-top: 1px solid var(--line); }
 .kv .k { color: var(--muted); }
 .kv .k em { font-style: normal; }
+/* Textos que podem ser longos (descrição, local) quebram a linha em vez de sair do cartão */
+.kv .texto-longo { display: block; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+/* "Mais detalhes (opcional)": guarda os campos que nem sempre são usados, para o formulário ficar curto */
+details.mais-detalhes { margin: 4px 0 14px; }
+details.mais-detalhes > summary { display: block; list-style: none; padding: 12px 14px; border: 1px dashed var(--line2); border-radius: 12px; font-size: 15px; font-weight: 600; }
+details.mais-detalhes > summary::-webkit-details-marker { display: none; }
+details.mais-detalhes > summary::before { content: '＋ '; }
+details.mais-detalhes[open] > summary { margin-bottom: 14px; }
+details.mais-detalhes[open] > summary::before { content: '－ '; }
+details.mais-detalhes > summary em { font-style: normal; font-weight: 400; color: var(--muted); }
+details.mais-detalhes > summary small { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--muted); }
 .kv.total { font-weight: 650; font-size: 15.5px; }
 .kv.total .k { color: var(--text); }
 .big-total { font-size: 17px !important; padding-top: 12px; }

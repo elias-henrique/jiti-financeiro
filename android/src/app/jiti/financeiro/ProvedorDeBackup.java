@@ -17,7 +17,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Entrega, somente para leitura, o arquivo de backup que está sendo compartilhado.
+ * Entrega, somente para leitura, o arquivo que está sendo compartilhado (backup ou planilha).
  * Só expõe arquivos da pasta interna "compartilhar" do app, e só para o app escolhido pelo usuário.
  */
 public class ProvedorDeBackup extends ContentProvider {
@@ -70,7 +70,11 @@ public class ProvedorDeBackup extends ContentProvider {
         }
     }
 
-    @Override public String getType(Uri uri) { return "application/json"; }
+    /** Tipo pelo nome do arquivo: planilha (.csv) ou backup (.json) */
+    @Override public String getType(Uri uri) {
+        String nome = uri.getLastPathSegment();
+        return nome != null && nome.endsWith(".csv") ? "text/csv" : "application/json";
+    }
     @Override public Uri insert(Uri uri, ContentValues valores) { throw new UnsupportedOperationException(); }
     @Override public int delete(Uri uri, String selecao, String[] argumentos) { throw new UnsupportedOperationException(); }
     @Override public int update(Uri uri, ContentValues valores, String selecao, String[] argumentos) { throw new UnsupportedOperationException(); }

@@ -12,3 +12,4 @@ export * from './previsao.js';
 export * from './metas.js';
 export * from './calculadora.js';
 export * from './lancamentos.js';
+export * from './planilhas.js';

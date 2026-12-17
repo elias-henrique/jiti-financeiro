@@ -102,9 +102,11 @@ export function fluxos(p) {
       if (!paga) fluxo.aPagar += cobranca.valor;
     }
   }
-  // Diárias de quem trabalha para o usuário: despesa do dia trabalhado; "paga" no dia do pagamento
+  // Diárias de quem trabalha para o usuário: despesa do dia trabalhado; "paga" no dia do pagamento.
+  // Dia cancelado e não pago não é despesa.
   for (const dia of listar('workdays')) {
     const pago = dia.status === 'pago';
+    if (!pago && dia.andamento === 'cancelado') continue;
     if (pago && dentroDoPeriodo(dia.pagoEm, p)) fluxo.pagas += dia.valor;
     if (dentroDoPeriodo(dia.data, p)) {
       fluxo.despesas += dia.valor;

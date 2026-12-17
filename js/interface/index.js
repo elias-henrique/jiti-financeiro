@@ -6,3 +6,4 @@ export * from './icones.js';
 export * from './graficos.js';
 export * from './abas.js';
 export * from './privacidade.js';
+export * from './arquivos.js';

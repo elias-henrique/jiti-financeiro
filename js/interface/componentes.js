@@ -1,6 +1,6 @@
 // Pedaços de HTML reaproveitados pelas telas: campos de formulário, blocos visuais e o seletor de período.
 // Todos devolvem texto HTML. Textos digitados pelo usuário precisam passar por escaparHtml.
-import { escaparHtml, paraCampoDeDinheiro, periodo, deslocarReferencia, hoje } from '../utilidades.js';
+import { escaparHtml, paraCampoDeDinheiro, lerDinheiro, somar, periodo, deslocarReferencia, hoje } from '../utilidades.js';
 import { PALETA } from '../cores.js';
 import { atualizarTela } from './acoes.js';
 import { icone } from './icones.js';
@@ -52,6 +52,45 @@ export const etiquetaDeSituacao = situacao => etiqueta(...SITUACOES[situacao]);
 export const vazio = texto => `<div class="empty">${escaparHtml(texto)}</div>`;
 /** fracao: de 0 a 1 */
 export const barraDeProgresso = (fracao, cor) => `<div class="progress"><i style="width:${(Math.max(0, Math.min(1, fracao || 0)) * 100).toFixed(1)}%${cor ? ';background:' + cor : ''}"></i></div>`;
+// ---------- Valores extras (diárias próprias e de diaristas) ----------
+/** Uma linha de valor extra: descrição (o motivo), valor e botão de remover */
+export const linhaDeExtra = (extra = { desc: '', valor: null }, textoDaDescricao = 'Descrição') => `<div class="extra-row">
+  <input name="extraDescricao" placeholder="${escaparHtml(textoDaDescricao)}" value="${escaparHtml(extra.desc)}">
+  <div class="money"><em>R$</em><input name="extraValor" inputmode="decimal" placeholder="0,00" value="${extra.valor != null ? paraCampoDeDinheiro(extra.valor) : ''}"></div>
+  <button type="button" class="icon-btn" data-extra-remover aria-label="Remover">✕</button></div>`;
+
+/** Campo "Valores extras": as linhas e os atalhos + Hora extra, + Adicional e + Outro valor. id: da caixa das linhas. */
+export const campoDeExtras = (extras, id, textoDaDescricao = 'Descrição') => `<div class="field"><span>Valores extras <em class="dim">(opcional)</em></span>
+  <div id="${id}" data-extras data-texto="${escaparHtml(textoDaDescricao)}">${(extras || []).map(extra => linhaDeExtra(extra, textoDaDescricao)).join('')}</div>
+  <div class="chips wrap"><button type="button" class="chip" data-extra-adicionar="Hora extra">+ Hora extra</button><button type="button" class="chip" data-extra-adicionar="Adicional">+ Adicional</button><button type="button" class="chip" data-extra-adicionar="">+ Outro valor</button></div></div>`;
+
+/** Liga os atalhos de adicionar e os botões de remover. aoMudar: chamado quando o total pode ter mudado. */
+export function ligarExtras(form, aoMudar) {
+  const caixa = form.querySelector('[data-extras]');
+  form.addEventListener('click', ev => {
+    const adicionar = ev.target.closest('[data-extra-adicionar]'), remover = ev.target.closest('[data-extra-remover]');
+    if (adicionar) {
+      caixa.insertAdjacentHTML('beforeend', linhaDeExtra({ desc: adicionar.dataset.extraAdicionar, valor: null }, caixa.dataset.texto));
+      caixa.lastElementChild.querySelector('[name=extraValor]').focus();
+    }
+    if (remover) { remover.closest('.extra-row').remove(); aoMudar?.(); }
+  });
+}
+
+/** Soma dos valores extras digitados (os inválidos contam como zero), para o total que aparece no formulário */
+export const somaDosExtrasDigitados = form => somar([...form.querySelectorAll('[name=extraValor]')], campoDoExtra => lerDinheiro(campoDoExtra.value) || 0);
+
+/** Lê os extras do formulário: { extras: [{ desc, valor }] } ou { erro }. Linhas sem valor são ignoradas. */
+export function lerExtras(form, descricaoPadrao = 'Extra') {
+  const descricoes = [...form.querySelectorAll('[name=extraDescricao]')], valores = [...form.querySelectorAll('[name=extraValor]')], extras = [];
+  for (let i = 0; i < valores.length; i++) {
+    const valor = lerDinheiro(valores[i].value);
+    if (valores[i].value.trim() && isNaN(valor)) return { erro: 'Valor de extra inválido' };
+    if (valor) extras.push({ desc: descricoes[i].value.trim() || descricaoPadrao, valor });
+  }
+  return { extras };
+}
+
 /** Linha "rótulo ........ valor" */
 export const linhaDeValor = (rotulo, valor, classe = '') => `<div class="kv ${classe}"><span class="k">${rotulo}</span><span class="num">${valor}</span></div>`;
 /** Cartão com um número em destaque; com link, o cartão inteiro é clicável */

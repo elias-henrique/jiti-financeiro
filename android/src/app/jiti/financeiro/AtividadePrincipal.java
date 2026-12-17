@@ -237,12 +237,18 @@ public class AtividadePrincipal extends Activity {
         /** Salva o backup na pasta Downloads. Devolve onde salvou, ou "" se falhar. */
         @JavascriptInterface
         public String salvarArquivo(String nome, String conteudo) {
+            return salvarArquivoComTipo(nome, conteudo, "application/json");
+        }
+
+        /** Salva um arquivo (backup, planilha CSV) na pasta Downloads. Devolve onde salvou, ou "" se falhar. */
+        @JavascriptInterface
+        public String salvarArquivoComTipo(String nome, String conteudo, String tipo) {
             byte[] bytes = conteudo.getBytes(StandardCharsets.UTF_8);
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentValues valores = new ContentValues();
                     valores.put(MediaStore.Downloads.DISPLAY_NAME, nome);
-                    valores.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                    valores.put(MediaStore.Downloads.MIME_TYPE, tipo);
                     valores.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                     Uri destino = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, valores);
                     if (destino == null) return "";
@@ -262,15 +268,21 @@ public class AtividadePrincipal extends Activity {
         /** Abre a janela "Compartilhar" do Android com o arquivo de backup. */
         @JavascriptInterface
         public boolean compartilharArquivo(String nome, String conteudo) {
+            return compartilharArquivoComTipo(nome, conteudo, "application/json", "Backup Jiti Financeiro");
+        }
+
+        /** Abre a janela "Compartilhar" do Android com um arquivo (backup, planilha CSV). */
+        @JavascriptInterface
+        public boolean compartilharArquivoComTipo(String nome, String conteudo, String tipo, String titulo) {
             try {
                 File arquivo = ProvedorDeBackup.gravar(AtividadePrincipal.this, nome, conteudo);
                 Uri uri = ProvedorDeBackup.endereco(arquivo);
                 Intent enviar = new Intent(Intent.ACTION_SEND);
-                enviar.setType("application/json");
+                enviar.setType(tipo);
                 enviar.putExtra(Intent.EXTRA_STREAM, uri);
-                enviar.putExtra(Intent.EXTRA_SUBJECT, "Backup Jiti Financeiro");
+                enviar.putExtra(Intent.EXTRA_SUBJECT, titulo);
                 enviar.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                Intent janela = Intent.createChooser(enviar, "Enviar backup");
+                Intent janela = Intent.createChooser(enviar, "Enviar " + nome);
                 janela.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivity(janela);
                 return true;

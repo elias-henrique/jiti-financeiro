@@ -4,7 +4,12 @@
 //
 // Tabelas:
 //   workers  { id, nome, funcao, diaria (centavos), excluido?, createdAt }
-//   workdays { id, workerId, data, funcao, valor (centavos), status: 'aPagar' | 'pago', pagoEm?, createdAt }
+//   workdays { id, workerId, data, funcao, valor (centavos), status: 'aPagar' | 'pago', pagoEm?, createdAt,
+//              descricao?, hora?, local?, diaria?, extras?: [{ desc, valor }], andamento?, previsto?, obs? }
+// valor é sempre o TOTAL do dia (diária + extras): é o que sai do saldo ao pagar e o que entra nas contas.
+// diaria e extras guardam como esse total foi formado; dias marcados antes desses campos não os têm (a diária
+// é o próprio valor). andamento: 'confirmado' (padrão), 'realizado' ou 'cancelado', como nas diárias próprias.
+// Dia cancelado e não pago não conta como dinheiro a pagar. previsto: quando o usuário pretende pagar.
 // Uma pessoa excluída que já tem dias pagos não é apagada: recebe excluido = true e o histórico continua.
 import { listar, obter } from '../dados/estado.js';
 import { hoje, diferencaEmDias, somar, inicioDoMes, fimDoMes } from '../utilidades.js';
@@ -31,6 +36,28 @@ export function corDaPessoa(id) {
 export const inicialDaPessoa = id => (nomeDaPessoa(id).trim()[0] || '?').toLocaleUpperCase('pt-BR');
 
 export const diaPago = dia => dia.status === 'pago';
+/** Status do trabalho, como nas diárias próprias */
+export const ANDAMENTO_DO_DIA = { confirmado: 'Confirmada', realizado: 'Realizada', cancelado: 'Cancelada' };
+export const andamentoDoDia = dia => (ANDAMENTO_DO_DIA[dia.andamento] ? dia.andamento : 'confirmado');
+export const diaCancelado = dia => dia.andamento === 'cancelado';
+/** Ainda conta como dinheiro a pagar: não foi pago nem cancelado */
+export const diaAPagar = dia => !diaPago(dia) && !diaCancelado(dia);
+export const extrasDoDia = dia => dia.extras || [];
+/** Valor da diária sem os extras (dias antigos não guardam: é o próprio valor) */
+export const diariaDoDia = dia => dia.diaria ?? dia.valor - somar(extrasDoDia(dia), extra => extra.valor);
+/** O trabalho já foi feito: o dia chegou (ou passou) ou foi marcado como realizado; cancelado nunca */
+export const diaJaFeito = (dia, dataHoje = hoje()) => !diaCancelado(dia) && (dia.andamento === 'realizado' || dia.data <= dataHoje);
+/** O dia ainda não chegou e não foi cancelado nem marcado como realizado */
+export const diaAgendado = (dia, dataHoje = hoje()) => !diaCancelado(dia) && !diaJaFeito(dia, dataHoje);
+/** Tem previsão de pagamento, ela já passou e o dia não foi pago */
+export const pagamentoDoDiaAtrasado = (dia, dataHoje = hoje()) => diaAPagar(dia) && !!dia.previsto && dia.previsto < dataHoje;
+/** Situação para mostrar: 'pago' | 'cancelado' | 'atrasado' | 'agendado' | 'aPagar' */
+export function situacaoDoDia(dia, dataHoje = hoje()) {
+  if (diaPago(dia)) return 'pago';
+  if (diaCancelado(dia)) return 'cancelado';
+  if (pagamentoDoDiaAtrasado(dia, dataHoje)) return 'atrasado';
+  return diaAgendado(dia, dataHoje) ? 'agendado' : 'aPagar';
+}
 const porDataENome = (a, b) => a.data.localeCompare(b.data) || comparar(nomeDaPessoa(a.workerId), nomeDaPessoa(b.workerId));
 /** Todos os dias de trabalho, por data */
 export const diasDeTrabalho = () => listar('workdays').sort(porDataENome);
@@ -49,36 +76,39 @@ export function grupoDaData(data, dataHoje = hoje()) {
 }
 
 /**
- * Tudo o que a tela Gerenciar Diárias mostra:
+ * Tudo o que a tela Gerenciar Diárias mostra (dias cancelados ficam de fora, menos dos pagos):
  * - deHoje: quem trabalha hoje
  * - atrasados: dias que já passaram e ainda não foram pagos (mais antigos primeiro)
  * - proximos: dias depois de hoje
- * - faltaPagar: soma dos dias já trabalhados (até hoje) que não foram pagos
- * - aPagarDepois: soma dos dias futuros ainda não pagos
+ * - faltaPagar: soma dos dias já trabalhados (até hoje, ou marcados como realizados) que não foram pagos
+ * - aPagarDepois: soma dos dias que ainda não aconteceram e não foram pagos
  * - pagoNoMes: soma do que foi pago no mês atual
  * - pagosRecentes: os últimos dias pagos (pelo dia do pagamento)
  */
 export function resumoDosDiaristas(dataHoje = hoje()) {
-  const dias = diasDeTrabalho();
-  const naoPagos = dias.filter(dia => !diaPago(dia));
-  const jaTrabalhados = naoPagos.filter(dia => dia.data <= dataHoje);
+  const dias = diasDeTrabalho(), ativos = dias.filter(dia => !diaCancelado(dia) || diaPago(dia));
+  const naoPagos = dias.filter(diaAPagar);
+  const jaTrabalhados = naoPagos.filter(dia => diaJaFeito(dia, dataHoje));
   const inicio = inicioDoMes(dataHoje), fim = fimDoMes(dataHoje);
   const pagosNoMes = dias.filter(dia => diaPago(dia) && dia.pagoEm >= inicio && dia.pagoEm <= fim);
   return {
-    deHoje: dias.filter(dia => dia.data === dataHoje),
+    deHoje: ativos.filter(dia => dia.data === dataHoje),
     atrasados: naoPagos.filter(dia => dia.data < dataHoje),
-    proximos: dias.filter(dia => dia.data > dataHoje),
+    proximos: ativos.filter(dia => dia.data > dataHoje),
     faltaPagar: somar(jaTrabalhados, dia => dia.valor),
     diasFaltaPagar: jaTrabalhados.length,
-    aPagarDepois: somar(naoPagos.filter(dia => dia.data > dataHoje), dia => dia.valor),
+    aPagarDepois: somar(naoPagos.filter(dia => !diaJaFeito(dia, dataHoje)), dia => dia.valor),
     pagoNoMes: somar(pagosNoMes, dia => dia.valor),
     diasPagosNoMes: pagosNoMes.length,
     pagosRecentes: dias.filter(diaPago).sort((a, b) => b.pagoEm.localeCompare(a.pagoEm) || porDataENome(b, a)).slice(0, 8),
   };
 }
 
-/** Dias que uma pessoa já trabalhou (até hoje) e ainda não recebeu */
-export const diasAPagarDaPessoa = (id, dataHoje = hoje()) => diasDaPessoa(id).filter(dia => !diaPago(dia) && dia.data <= dataHoje);
+/** Dias que uma pessoa já trabalhou (até hoje, ou marcados como realizados) e ainda não recebeu */
+export const diasAPagarDaPessoa = (id, dataHoje = hoje()) => diasDaPessoa(id).filter(dia => diaAPagar(dia) && diaJaFeito(dia, dataHoje));
 
-/** Dias não pagos até uma data (inclusive): entram na previsão do mês como dinheiro que vai sair */
-export const diariasAPagarAte = data => diasDeTrabalho().filter(dia => !diaPago(dia) && dia.data <= data);
+/**
+ * Dias não pagos (e não cancelados) a pagar até uma data (inclusive): entram na previsão do mês como dinheiro
+ * que vai sair. Com previsão de pagamento, vale a data prevista; sem ela, o dia do trabalho.
+ */
+export const diariasAPagarAte = data => diasDeTrabalho().filter(dia => diaAPagar(dia) && (dia.previsto || dia.data) <= data);

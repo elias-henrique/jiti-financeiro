@@ -5,7 +5,7 @@ import { saldos } from './saldos.js';
 import { resumoDoPagamento, ganhoAtrasado } from './eventos.js';
 import { nomeDaFonte, corDaFonte, atividadeDoEvento } from './fontes.js';
 import { categoriasAtivas } from './distribuicao.js';
-import { diariasAPagarAte, nomeDaPessoa } from './diaristas.js';
+import { diariasAPagarAte, nomeDaPessoa, diasDeTrabalho, diaAPagar, pagamentoDoDiaAtrasado } from './diaristas.js';
 
 /**
  * Tudo o que ainda não foi recebido: o restante das diárias não canceladas e os ganhos "a receber".
@@ -54,15 +54,20 @@ export function avisos() {
     if (cobranca.venc < dataHoje) lista.push({ tipo: 'danger', ordem: 0, cobrancaId: cobranca.id, contaAtrasada: true, titulo: 'Conta atrasada', texto: cobranca.nome, detalhe: `Venceu ${diaRelativo(cobranca.venc)}`, valor: cobranca.valor });
     else if (cobranca.venc <= daquiATresDias) lista.push({ tipo: 'warn', ordem: 1, cobrancaId: cobranca.id, titulo: 'Conta perto do vencimento', texto: cobranca.nome, detalhe: `Vence ${diaRelativo(cobranca.venc)}`, valor: cobranca.valor });
   }
-  // Quem já trabalhou para o usuário e ainda não recebeu: um aviso por pessoa
+  // Quem já trabalhou para o usuário (antes de hoje) e ainda não recebeu: um aviso por pessoa.
+  // Com previsão de pagamento, vale a previsão: para hoje ou depois ainda não gera aviso; vencida, o aviso fica vermelho.
   const devidosPorPessoa = new Map();
-  for (const dia of diariasAPagarAte(somarDias(dataHoje, -1))) {
-    const item = devidosPorPessoa.get(dia.workerId) || { dias: 0, valor: 0, ultimo: dia.data };
+  for (const dia of diasDeTrabalho()) {
+    if (!diaAPagar(dia) || (dia.previsto ? dia.previsto >= dataHoje : dia.data >= dataHoje)) continue;
+    const item = devidosPorPessoa.get(dia.workerId) || { dias: 0, valor: 0, ultimo: dia.data, atrasado: '' };
     item.dias++; item.valor += dia.valor; item.ultimo = dia.data;
+    if (pagamentoDoDiaAtrasado(dia, dataHoje) && (!item.atrasado || dia.previsto < item.atrasado)) item.atrasado = dia.previsto;
     devidosPorPessoa.set(dia.workerId, item);
   }
   for (const [workerId, item] of devidosPorPessoa) {
-    lista.push({ tipo: 'warn', ordem: 1, link: '#/diaristas', titulo: 'Diária a pagar', texto: nomeDaPessoa(workerId), detalhe: item.dias === 1 ? `Trabalhou ${diaRelativo(item.ultimo)}` : `${item.dias} dias de trabalho, o último ${diaRelativo(item.ultimo)}`, valor: item.valor });
+    const trabalhou = item.dias === 1 ? `Trabalhou ${diaRelativo(item.ultimo)}` : `${item.dias} dias de trabalho, o último ${diaRelativo(item.ultimo)}`;
+    lista.push({ tipo: item.atrasado ? 'danger' : 'warn', ordem: item.atrasado ? 0 : 1, link: '#/diaristas', titulo: 'Diária a pagar', texto: nomeDaPessoa(workerId),
+      detalhe: item.atrasado ? `Pagamento previsto para ${formatarData(item.atrasado)}` : trabalhou, valor: item.valor });
   }
   return lista.sort((a, b) => a.ordem - b.ordem);
 }

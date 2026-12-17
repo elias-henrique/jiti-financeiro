@@ -1,7 +1,7 @@
 // Tela inicial: saldo, primeiros passos, sua agenda (próxima diária em destaque), quem trabalha para você hoje,
 // avisos, resumo do período, pagamentos a receber, próximas contas e gráficos.
 import { listar, configuracoes } from '../dados/estado.js';
-import { saldos, fluxos, aReceber, avisos, previsaoDoMes, situacaoDaReserva, situacaoDosInvestimentos, listarFontes, listarCategoriasDeDespesa, atividadesPorDiaria, categoriasDeDistribuicao, proximasDiarias, diariasParaConfirmar, diasNaData } from '../financas/index.js';
+import { saldos, fluxos, aReceber, avisos, previsaoDoMes, situacaoDaReserva, situacaoDosInvestimentos, listarFontes, listarCategoriasDeDespesa, atividadesPorDiaria, categoriasDeDistribuicao, proximasDiarias, diariasParaConfirmar, diasNaData, diaCancelado } from '../financas/index.js';
 import { emReais, quantidade, hoje, periodo, periodosDoGrafico, dataPorExtenso, escaparHtml, somar } from '../utilidades.js';
 import { registrarAcoes, atualizarTela, seletorDePeriodo, acoesDoPeriodo, vazio, barraDeProgresso, icone, botaoAdicionar, graficoDeBarras, graficoDeLinha, barraEmpilhada, abaVisivel, botaoDosValores } from '../interface/index.js';
 import { COR } from '../cores.js';
@@ -83,7 +83,7 @@ export function renderizar() {
   const avisosVisiveis = mostrarTodosOsAvisos ? listaDeAvisos : listaDeAvisos.slice(0, AVISOS_VISIVEIS);
   const proximasCobrancas = listar('bills').filter(cobranca => cobranca.status === 'pendente' && cobranca.venc >= dataHoje).sort(porVencimento).slice(0, ITENS_NAS_LISTAS);
   const usaAgenda = abaVisivel('agenda') && (atividadesPorDiaria().length > 0 || listar('events').length > 0);
-  const trabalhamHoje = abaVisivel('diaristas') ? diasNaData(dataHoje) : [];
+  const trabalhamHoje = abaVisivel('diaristas') ? diasNaData(dataHoje).filter(dia => !diaCancelado(dia)) : [];
 
   const periodosGrafico = periodosDoGrafico(filtros.periodo, filtros.referencia);
   const saldosNoFimDeCada = periodosGrafico.map(pg => saldos(pg.fim));

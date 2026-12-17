@@ -9,8 +9,9 @@ import {
   listarPessoas, pessoaPeloNome, grupoDaData, resumoDosDiaristas, diasAPagarDaPessoa, jaMarcado, extrato,
   contaVazia, teclarNaConta, calcularConta, textoDaConta, contaTemOperacao, inserirValorNaConta, contaDaSoma, formatarResultado,
   indicadoresDaCalculadora, lancamentosDoPeriodo,
+  situacaoDoDia, diaJaFeito, diaAgendado, diariaDoDia, diariasAPagarAte, resumoDoMesDosDiaristas, planilhaDosDiaristas, montarCsv,
 } from '../js/financas/index.js';
-import { lerDinheiro, somarMeses, hoje, somarDias, somar, moverNaOrdem, periodo, fimDoMes, deslocarReferencia } from '../js/utilidades.js';
+import { lerDinheiro, somarMeses, hoje, somarDias, somar, moverNaOrdem, periodo, fimDoMes, deslocarReferencia, formatarData, diaRelativo } from '../js/utilidades.js';
 import { compararVersoes, lerVersaoPublicada, situacaoDaAtualizacao, novidadesEmHtml, procurarAtualizacao } from '../js/atualizacao.js';
 import { VERSAO_DO_APP } from '../js/versao.js';
 import { esconderValores } from '../js/interface/privacidade.js';
@@ -307,6 +308,78 @@ async function rodar() {
   confere('aviso de diária a pagar: só quem já trabalhou antes de hoje', avisos().filter(aviso => aviso.titulo === 'Diária a pagar').map(aviso => [aviso.texto, aviso.valor]), [['João', 15000]]);
   const previsaoComDiaristas = previsaoDoMes(), aPagarNoMes = somar(diasDoTeste.filter(dia => dia.status !== 'pago' && dia.data <= fimDoMes(dataHoje)), dia => dia.valor);
   confere('previsão do mês desconta as diárias a pagar', [previsaoComDiaristas.totalDiariasAPagar, previsaoComDiaristas.estimado], [aPagarNoMes, 85000 - aPagarNoMes]);
+
+  // ---- Diaristas: status (cancelada, realizada), extras e previsão de pagamento (datas relativas a hoje) ----
+  const diaEm = (id, workerId, dias, valor, extra = {}) => ({ id, workerId, data: somarDias(dataHoje, dias), funcao: 'Pedreiro', valor, status: 'aPagar', ...extra });
+  const diasComStatus = [
+    diaEm('a1', 'w1', -3, 15000), // marcado antes dos campos novos: sem diária nem extras
+    diaEm('a2', 'w1', -1, 15000, { andamento: 'cancelado' }),
+    diaEm('a3', 'w1', -2, 15000, { andamento: 'cancelado', status: 'pago', pagoEm: somarDias(dataHoje, -1) }),
+    diaEm('a4', 'w2', -1, 15000, { diaria: 12000, extras: [{ desc: 'Hora extra', valor: 3000 }], previsto: somarDias(dataHoje, -1) }),
+    diaEm('a5', 'w2', -2, 12000, { previsto: somarDias(dataHoje, 2) }),
+    diaEm('a6', 'w1', 1, 15000, { andamento: 'realizado' }),
+    diaEm('a7', 'w2', 3, 12000),
+    diaEm('a8', 'w2', 4, 12000, { previsto: somarDias(dataHoje, -1) }),
+  ];
+  await substituirTodosOsDados({
+    settings: [{ id: 'main', saldoInicial: 100000, metaReserva: 0, metaInvestMensal: 0 }],
+    workers: [{ id: 'w1', nome: 'João', funcao: 'Pedreiro', diaria: 15000 }, { id: 'w2', nome: 'Maria', funcao: 'Diarista', diaria: 12000 }],
+    workdays: diasComStatus,
+  });
+  confere('diaristas: situação de cada dia (paga, cancelada, atrasada, agendada, a pagar)', diasComStatus.map(dia => situacaoDoDia(dia, dataHoje)),
+    ['aPagar', 'cancelado', 'pago', 'atrasado', 'aPagar', 'aPagar', 'agendado', 'atrasado']);
+  confere('diaristas: já feito = o dia chegou ou foi marcado como realizado (cancelado nunca)', diasComStatus.map(dia => diaJaFeito(dia, dataHoje)), [true, false, false, true, true, true, false, false]);
+  confere('diaristas: agendado = ainda não chegou, nem cancelado nem realizado', diasComStatus.map(dia => diaAgendado(dia, dataHoje)), [false, false, false, false, false, false, true, true]);
+  confere('diaristas: diária sem os extras (dia antigo: o próprio valor)', [diariaDoDia(diasComStatus[0]), diariaDoDia(diasComStatus[3]), diariaDoDia({ valor: 20000, extras: [{ desc: 'x', valor: 5000 }] })], [15000, 12000, 15000]);
+  const resumoComStatus = resumoDosDiaristas();
+  confere('diaristas: cancelada não entra em falta pagar; realizada antes do dia já entra', [resumoComStatus.atrasados.map(dia => dia.id), resumoComStatus.proximos.map(dia => dia.id),
+    resumoComStatus.faltaPagar, resumoComStatus.diasFaltaPagar, resumoComStatus.aPagarDepois], [['a1', 'a5', 'a4'], ['a6', 'a7', 'a8'], 57000, 4, 24000]);
+  confere('diaristas: dias a pagar da pessoa sem os cancelados', diasAPagarDaPessoa('w1').map(dia => dia.id), ['a1', 'a6']);
+  confere('diaristas: a pagar até hoje usa a previsão de pagamento quando tem', diariasAPagarAte(dataHoje).map(dia => dia.id), ['a1', 'a4', 'a8']);
+  confere('aviso de diária: previsão vencida fica vermelha, previsão futura não avisa, cancelada some',
+    avisos().filter(aviso => aviso.titulo === 'Diária a pagar').map(aviso => [aviso.texto, aviso.tipo, aviso.valor, aviso.detalhe]),
+    [['Maria', 'danger', 27000, `Pagamento previsto para ${formatarData(somarDias(dataHoje, -1))}`], ['João', 'warn', 15000, `Trabalhou ${diaRelativo(somarDias(dataHoje, -3))}`]]);
+  const fluxoComStatus = fluxos({ inicio: somarDias(dataHoje, -10), fim: somarDias(dataHoje, 10) });
+  confere('diaristas: cancelada e não paga não é despesa; cancelada paga continua', [fluxoComStatus.despesas, fluxoComStatus.aPagar, fluxoComStatus.pagas, saldos().livre], [96000, 81000, 15000, 85000]);
+  confere('calc: movimentações sem a diária cancelada', lancamentosDoPeriodo({ inicio: somarDias(dataHoje, -10), fim: somarDias(dataHoje, 10) }).filter(item => item.categoria === 'diaristas').map(item => `${item.chave}=${item.situacao}`).sort(),
+    ['diaria:a1=aPagar', 'diaria:a3=pago', 'diaria:a4=aPagar', 'diaria:a5=aPagar', 'diaria:a6=aPagar', 'diaria:a7=agendado', 'diaria:a8=agendado']);
+
+  // ---- Diaristas: planilha do mês (CSV para Excel e Google Planilhas), com datas fixas ----
+  await substituirTodosOsDados({
+    workers: [{ id: 'w1', nome: 'João', funcao: 'Pedreiro', diaria: 15000 }, { id: 'w2', nome: 'Maria', funcao: 'Diarista', diaria: 12000 }],
+    workdays: [
+      { id: 'p1', workerId: 'w1', data: '2026-03-02', funcao: 'Pedreiro', valor: 15000, diaria: 15000, extras: [], status: 'pago', pagoEm: '2026-03-03', descricao: 'Reforma; banheiro', hora: '07:30', local: 'Rua A, 10', andamento: 'realizado' },
+      { id: 'p2', workerId: 'w1', data: '2026-03-05', funcao: 'Pedreiro', valor: 19050, diaria: 15000, extras: [{ desc: 'Hora extra', valor: 4050 }], status: 'aPagar', previsto: '2026-03-08', obs: 'Trouxe "material"' },
+      { id: 'p3', workerId: 'w2', data: '2026-03-06', funcao: 'Diarista', valor: 12000, status: 'aPagar', andamento: 'cancelado', descricao: '=HYPERLINK("x")' },
+      { id: 'p4', workerId: 'w2', data: '2026-03-20', funcao: 'Diarista', valor: 12000, status: 'aPagar', previsto: '2026-03-25' },
+      { id: 'p5', workerId: 'w1', data: '2026-04-01', funcao: 'Pedreiro', valor: 15000, status: 'aPagar' },
+      { id: 'p6', workerId: 'w2', data: '2026-02-28', funcao: 'Diarista', valor: 12000, status: 'pago', pagoEm: '2026-03-01' },
+    ],
+  });
+  const { dias: diasDoMes, periodo: periodoDoMes, ...resumoDoMes } = resumoDoMesDosDiaristas('2026-03-10', '2026-03-10');
+  confere('planilha: resumo do mês (feitos, agendados, cancelados, total, pago, falta pagar)', [diasDoMes.map(dia => dia.id), resumoDoMes], [['p1', 'p2', 'p3', 'p4'], {
+    marcados: 3, feitos: 2, pagos: 1, total: 46050, pago: 15000, faltaPagar: 19050, agendados: 1, cancelados: 1, aPagarDepois: 12000,
+    porPessoa: [{ workerId: 'w1', nome: 'João', dias: 2, feitos: 2, pagos: 1, total: 34050, pago: 15000, faltaPagar: 19050 },
+      { workerId: 'w2', nome: 'Maria', dias: 1, feitos: 0, pagos: 0, total: 12000, pago: 0, faltaPagar: 0 }] }]);
+  const planilha = planilhaDosDiaristas('2026-03-10', '2026-03-10', new Date(2026, 2, 10, 14, 5));
+  const linhasDaPlanilha = planilha.conteudo.replace(/^\uFEFF/, '').split('\r\n');
+  confere('planilha: nome do arquivo, BOM do UTF-8 e linhas em CRLF', [planilha.nome, planilha.conteudo.charCodeAt(0), planilha.conteudo.endsWith('\r\n'), planilha.conteudo.replace(/\r\n/g, '').includes('\n')],
+    ['diaristas-2026-03.csv', 0xFEFF, true, false]);
+  confere('planilha: título e resumo do mês no começo', linhasDaPlanilha.slice(0, 13), [`Diaristas: ${periodo('mes', '2026-03-10').rotulo}`, 'Gerada em 10/03/2026 às 14:05 pelo Jiti Financeiro', '',
+    'Resumo do mês', 'Total do mês (R$);460,50', 'Já pago (R$);150,00', 'Falta pagar do trabalho já feito (R$);190,50', 'Ainda vai pagar dos dias agendados (R$);120,00',
+    'Dias de trabalho;3', 'Dias já feitos;2', 'Dias agendados;1', 'Dias cancelados;1', '']);
+  confere('planilha: um dia por linha ("Trabalho feito?", "Pago?", extras, previsão, aspas e proteção contra fórmula)', linhasDaPlanilha.slice(13, 20), [
+    'Todos os dias do mês',
+    'Data;Pessoa;O que faz;Descrição;Horário;Local;Diária (R$);Extras (R$);Motivo dos extras;Total (R$);Trabalho feito?;Pago?;Previsão de pagamento;Observações',
+    '02/03/2026;João;Pedreiro;"Reforma; banheiro";07:30;Rua A, 10;150,00;0,00;;150,00;Sim;Sim, em 03/03/2026;;',
+    '05/03/2026;João;Pedreiro;;;;150,00;40,50;Hora extra (40,50);190,50;Sim;Não (atrasado);08/03/2026;"Trouxe ""material"""',
+    '06/03/2026;Maria;Diarista;"\'=HYPERLINK(""x"")";;;120,00;0,00;;120,00;Cancelado;Não precisa (cancelado);;',
+    '20/03/2026;Maria;Diarista;;;;120,00;0,00;;120,00;Ainda não;Não;25/03/2026;',
+    'Total (sem os cancelados);;;;;;420,00;40,50;;460,50']);
+  confere('planilha: por pessoa no fim', linhasDaPlanilha.slice(20), ['', 'Por pessoa', 'Pessoa;Dias;Já feitos;Pagos;Total (R$);Já pago (R$);Falta pagar (R$)',
+    'João;2;2;1;340,50;150,00;190,50', 'Maria;1;0;0;120,00;0,00;0,00', '']);
+  confere('planilha: mês sem dias ainda gera o arquivo', ['Dias de trabalho;0', 'Nenhum dia de trabalho neste mês'].every(parte => planilhaDosDiaristas('2026-07-10', '2026-03-10').conteudo.includes(parte)), true);
+  confere('csv: aspas, separador e quebra de linha', montarCsv([['a;b', 'c"d', 'e\nf', 'g']]), '\uFEFF"a;b";"c""d";"e\nf";g\r\n');
 
   // ---- Calculadora Financeira: o motor (teclas, conta, porcentagem, valores do app) ----
   const digitar = (teclas, conta = contaVazia()) => { for (const tecla of teclas) conta = teclarNaConta(conta, tecla); return conta; };

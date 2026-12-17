@@ -351,6 +351,100 @@ async function rodar() {
   confere('"Paguei" anota o pagamento', await aguardar(() => texto($('#toast')).includes('Pagamento de R$ 100,00 anotado')), textoDoAviso());
   confere('depois de pagar: "Pago" e nada falta pagar', await aguardar(() => { const linha = $$('.pendente-item.trabalho').find(item => texto(item).includes('João')); return linha && texto(linha).includes('Pago') && !linha.querySelector('[data-acao="trabalho-pagar"]') && texto($('.stat')).includes('R$ 0,00'); }));
 
+  // 7b2. Diária de diarista com os mesmos campos da diária própria: descrição, horário, local, extras com motivo,
+  // status, previsão de pagamento, "usar como diária padrão"; e a planilha do mês
+  const emIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const amanhaDate = new Date(); amanhaDate.setDate(amanhaDate.getDate() + 1);
+  const dataDeAmanha = emIso(amanhaDate), amanhaNaTela = dataDeAmanha.split('-').reverse().join('/');
+  $('[data-acao="trabalho-novo"]').click();
+  folha = await folhaCom('Marcar diária');
+  preencher(folha, 'nome', 'Maria');
+  folha.querySelector('[data-funcao="Diarista"]').click();
+  confere('pessoa nova: sem a opção "usar como diária padrão"', folha.querySelector('#trabalho-padrao').hidden);
+  confere('formulário curto: detalhes guardados em "Mais detalhes (opcional)", fechado', !!folha.querySelector('details.mais-detalhes:not([open])') && texto(folha.querySelector('details.mais-detalhes summary')).includes('Mais detalhes'));
+  folha.querySelector('details.mais-detalhes summary').click();
+  confere('formulário tem descrição, horário, local, extras, status, já paguei, previsão e observações',
+    ['descricao', 'hora', 'local', 'andamento', 'pago', 'previsto', 'obs'].every(nome => folha.querySelector(`[name="${nome}"]`)) && !!folha.querySelector('[data-extra-adicionar="Hora extra"]'));
+  preencher(folha, 'descricao', 'Faxina da casa');
+  preencher(folha, 'valor', '120');
+  preencher(folha, 'hora', '08:00');
+  preencher(folha, 'local', 'Rua das Flores, 25');
+  folha.querySelector('[data-extra-adicionar="Hora extra"]').click();
+  preencher(folha, 'extraValor', '30');
+  confere('extra "Hora extra" com o motivo já escrito e o total do dia', folha.querySelector('[name=extraDescricao]').value === 'Hora extra'
+    && texto(folha.querySelector('#trabalho-resumo')) === '1 dia × R$ 150,00' && texto(folha.querySelector('#trabalho-total')) === 'R$ 150,00', texto(folha.querySelector('#trabalho-resumo')) + ' = ' + texto(folha.querySelector('#trabalho-total')));
+  folha.querySelector('[name=andamento][value=realizado]').click();
+  preencher(folha, 'previsto', dataDeAmanha);
+  folha.querySelector('[name=pago]').click();
+  confere('"Já paguei" esconde a previsão de pagamento', folha.querySelector('#trabalho-previsto').hidden);
+  folha.querySelector('[name=pago]').click();
+  confere('desmarcar "Já paguei" mostra a previsão de novo', !folha.querySelector('#trabalho-previsto').hidden);
+  enviar(folha);
+  await folhasFechadas();
+  confere('avisa "Diária de Maria marcada"', textoDoAviso().includes('Diária de Maria marcada'), textoDoAviso());
+  const linhaDaMaria = await aguardar(() => $$('.pendente-item.trabalho').find(linha => texto(linha).includes('Maria')));
+  confere('lista mostra a descrição e o horário', !!linhaDaMaria && texto(linhaDaMaria).includes('Faxina da casa') && texto(linhaDaMaria).includes('às 08:00') && texto(linhaDaMaria).includes('R$ 150,00'), linhaDaMaria && texto(linhaDaMaria));
+  confere('"Falta pagar" soma a diária com o extra', texto($('.stat')).includes('R$ 150,00'), texto($('.stat')));
+  linhaDaMaria.querySelector('[data-acao="trabalho-abrir"]').click();
+  folha = await folhaCom('Faxina da casa');
+  const textoDaFolha = folha ? texto(folha) : '';
+  confere('folha do dia: descrição, horário, local e status', ['Faxina da casa', 'às 08:00', 'Rua das Flores, 25', 'Realizada'].every(parte => textoDaFolha.includes(parte)), textoDaFolha.slice(0, 300));
+  confere('folha do dia: diária, extra com o motivo e total', ['Valor da diária', 'R$ 120,00', 'Hora extra', '+ R$ 30,00', 'Total do dia', 'R$ 150,00'].every(parte => textoDaFolha.includes(parte)), textoDaFolha.slice(0, 400));
+  confere('folha do dia: a pagar com a previsão de pagamento', textoDaFolha.includes(`A pagar · previsto para ${amanhaNaTela}`) && !!folha.querySelector('[data-dia-acao="pagar"]'), textoDaFolha.slice(0, 400));
+  folha.querySelector('[data-dia-acao="editar"]').click();
+  folha = await folhaCom('Mudar diária');
+  confere('mudar: com detalhes preenchidos, "Mais detalhes" já vem aberto', !!folha?.querySelector('details.mais-detalhes[open]'));
+  confere('mudar: vem tudo preenchido', folha && folha.querySelector('[name=descricao]').value === 'Faxina da casa' && folha.querySelector('[name=hora]').value === '08:00' && folha.querySelector('[name=local]').value === 'Rua das Flores, 25'
+    && folha.querySelector('[name=valor]').value === '120,00' && folha.querySelector('[name=extraValor]').value === '30,00' && folha.querySelector('[name=andamento][value=realizado]').checked && folha.querySelector('[name=previsto]').value === dataDeAmanha);
+  confere('mudar: oferece "usar este valor como diária padrão de Maria"', !folha.querySelector('#trabalho-padrao').hidden && texto(folha.querySelector('#trabalho-padrao')).includes('diária padrão de Maria'));
+  preencher(folha, 'valor', '130');
+  folha.querySelector('[name=padrao]').click();
+  folha.querySelector('[name=andamento][value=cancelado]').click();
+  enviar(folha);
+  await folhasFechadas();
+  confere('avisa "Diária atualizada"', textoDoAviso().includes('Diária atualizada'), textoDoAviso());
+  confere('cancelada sai de "Hoje" e não entra em "Falta pagar"', await aguardar(() => !$$('.pendente-item.trabalho').some(item => texto(item).includes('Maria')) && texto($('.stat')).includes('R$ 0,00')), texto($('.stat')));
+  const linhaDaPessoaMaria = $$('[data-acao="pessoa-abrir"]').find(linha => texto(linha).includes('Maria'));
+  confere('"usar como diária padrão" mudou a diária de Maria', !!linhaDaPessoaMaria && texto(linhaDaPessoaMaria).includes('R$ 130,00 por dia'), linhaDaPessoaMaria && texto(linhaDaPessoaMaria));
+  linhaDaPessoaMaria.click();
+  folha = await folhaCom('Marcar dias para Maria');
+  const diaCanceladoNaFolha = folha && [...folha.querySelectorAll('[data-pessoa-acao="dia"]')].find(linha => texto(linha).includes('Faxina da casa'));
+  confere('na folha da pessoa: "Cancelada", valor riscado e nada a pagar', !!diaCanceladoNaFolha && texto(diaCanceladoNaFolha).includes('Cancelada') && texto(diaCanceladoNaFolha.querySelector('.strike') || folha).includes('R$ 160,00') && !folha.querySelector('[data-pessoa-acao="pagar-tudo"]'), diaCanceladoNaFolha && texto(diaCanceladoNaFolha));
+  folha.querySelector('.sheet-x').click();
+  await folhasFechadas();
+
+  // Planilha do mês: prévia, baixar (no APK, pela ponte do Android; no navegador, pelo download) e compartilhar
+  $('[data-acao="diaristas-planilha"]').click();
+  folha = await folhaCom('Planilha do mês');
+  confere('planilha do mês abre com o resumo e as pessoas', !!folha && ['Total do mês', 'Já pago', 'Falta pagar', 'Ainda vai pagar', 'Baixar planilha', 'Enviar pelo WhatsApp', 'Por pessoa', 'João', 'Maria'].every(parte => texto(folha).includes(parte)), folha && texto(folha).slice(0, 300));
+  confere('planilha: "Já pago" mostra a diária paga de João', texto(folha).includes('Já pagoR$ 100,00'), texto(folha).slice(0, 400));
+  folha.querySelector('[data-planilha-mes="-1"]').click();
+  confere('planilha: mês anterior sem dias', await aguardar(() => texto(folha).includes('Nenhum dia de trabalho neste mês')));
+  folha.querySelector('[data-planilha-mes="1"]').click();
+  await aguardar(() => texto(folha).includes('Maria'));
+  const arquivosEntregues = [];
+  janela().JitiAndroid = {
+    agendarLembretes() {}, notificacoesPermitidas: () => true,
+    salvarArquivoComTipo: (nome, conteudo, tipo) => { arquivosEntregues.push({ acao: 'salvar', nome, conteudo, tipo }); return 'Downloads/Jiti Financeiro'; },
+    compartilharArquivoComTipo: (nome, conteudo, tipo, titulo) => { arquivosEntregues.push({ acao: 'compartilhar', nome, conteudo, tipo, titulo }); return true; },
+  };
+  folha.querySelector('[data-planilha="baixar"]').click();
+  confere('APK: "Baixar planilha" salva o CSV pela ponte do Android', await aguardar(() => textoDoAviso().includes('Planilha salva em Downloads/Jiti Financeiro')) && arquivosEntregues[0]?.tipo === 'text/csv'
+    && /^diaristas-\d{4}-\d{2}\.csv$/.test(arquivosEntregues[0].nome), JSON.stringify(arquivosEntregues.map(({ conteudo, ...resto }) => resto)) + ' ' + textoDoAviso());
+  const csv = arquivosEntregues[0]?.conteudo || '';
+  confere('CSV com a diária da Maria: descrição, local, extra com motivo, cancelada', ['Resumo do mês', 'Faxina da casa', ';Rua das Flores, 25;', 'Hora extra (30,00)', '160,00', ';Cancelado;Não precisa (cancelado);', 'Trabalho feito?', 'Pago?', 'João'].every(parte => csv.includes(parte)), csv.slice(0, 600));
+  folha.querySelector('[data-planilha="compartilhar"]').click();
+  confere('APK: "Compartilhar planilha" abre o compartilhar do Android', await aguardar(() => arquivosEntregues[1]?.acao === 'compartilhar' && arquivosEntregues[1].titulo === 'Planilha dos diaristas'));
+  delete janela().JitiAndroid;
+  const clicarOriginal = janela().HTMLAnchorElement.prototype.click;
+  let baixado = null;
+  janela().HTMLAnchorElement.prototype.click = function () { baixado = { nome: this.download, endereco: this.href }; };
+  folha.querySelector('[data-planilha="baixar"]').click();
+  confere('navegador: baixa o arquivo .csv', await aguardar(() => baixado && /^diaristas-\d{4}-\d{2}\.csv$/.test(baixado.nome) && baixado.endereco.startsWith('blob:') && textoDoAviso().includes('Planilha salva em Downloads') && !textoDoAviso().includes('Jiti Financeiro')), JSON.stringify(baixado) + ' ' + textoDoAviso());
+  janela().HTMLAnchorElement.prototype.click = clicarOriginal;
+  folha.querySelector('.sheet-x').click();
+  await folhasFechadas();
+
   // 7c. Escolher as abas que aparecem
   await irPara('#/configuracoes');
   const interruptorDaAba = tela => $(`[data-ao-mudar="abas-mostrar"][data-id="${tela}"]`);
@@ -576,7 +670,13 @@ async function rodar() {
   confere('registro de alterações preenchido', estado.listar('audit').length >= 10);
   const saldo = financas.saldos();
   const dias = estado.listar('workdays');
-  confere('diárias de João gravadas (2 dias, 1 pago)', estado.listar('workers').length === 1 && dias.length === 2 && dias.filter(dia => dia.status === 'pago').length === 1 && dias.every(dia => dia.valor === 10000 && dia.funcao === 'Pedreiro'));
+  const diasDoJoao = dias.filter(dia => dia.funcao === 'Pedreiro'), diaDaMaria = dias.find(dia => dia.funcao === 'Diarista');
+  confere('diárias de João gravadas (2 dias, 1 pago)', diasDoJoao.length === 2 && diasDoJoao.filter(dia => dia.status === 'pago').length === 1 && diasDoJoao.every(dia => dia.valor === 10000));
+  confere('diária de Maria gravada com os campos novos (total = diária + extras)', JSON.stringify(diaDaMaria && {
+    valor: diaDaMaria.valor, diaria: diaDaMaria.diaria, extras: diaDaMaria.extras, descricao: diaDaMaria.descricao, hora: diaDaMaria.hora, local: diaDaMaria.local,
+    andamento: diaDaMaria.andamento, status: diaDaMaria.status, previsto: !!diaDaMaria.previsto }) === JSON.stringify({ valor: 16000, diaria: 13000, extras: [{ desc: 'Hora extra', valor: 3000 }],
+    descricao: 'Faxina da casa', hora: '08:00', local: 'Rua das Flores, 25', andamento: 'cancelado', status: 'aPagar', previsto: true }), JSON.stringify(diaDaMaria));
+  confere('pessoas: João e Maria (com a diária padrão nova)', estado.listar('workers').map(pessoa => `${pessoa.nome}=${pessoa.diaria}`).sort().join(',') === 'João=10000,Maria=13000', estado.listar('workers').map(pessoa => `${pessoa.nome}=${pessoa.diaria}`).join(','));
   confere('saldo disponível = 50 + 300 − 90 − 100 (diária paga)', saldo.livre === 5000 + 30000 - 9000 - 10000, saldo.livre);
 
   // 9. Todas as telas desenham sem erro e sem travessão
