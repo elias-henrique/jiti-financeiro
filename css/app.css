@@ -1,8 +1,10 @@
 /* Jiti Financeiro — tema escuro minimalista */
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* O atributo hidden sempre esconde, mesmo em elementos com display próprio (ex.: .check, que é flex) */
+[hidden] { display: none !important; }
 :root {
   --bg: #000; --card: #0d0d0f; --card2: #16161a; --line: #1c1c21; --line2: #2a2a31;
-  --text: #f4f4f5; --muted: #8e8e98; --dim: #5d5d66;
+  --text: #f4f4f5; --muted: #8e8e98; --dim: #80808a;
   --green: #5ee49a; --red: #ff7a7a; --amber: #f5c451; --blue: #6aa8ff; --violet: #b18cff;
   --r: 20px; --safe-b: env(safe-area-inset-bottom, 0px);
 }
@@ -161,6 +163,9 @@ details.mais-detalhes > summary small { display: block; margin-top: 3px; font-si
 /* Botão principal grande, fácil de achar e de tocar */
 .btn.grande { min-height: 58px; font-size: 17px; border-radius: 16px; gap: 8px; }
 .btn.ghost { background: transparent; color: var(--muted); }
+/* Atalhos do início: Recebi (verde) e Gastei (vermelho), logo abaixo do saldo */
+.atalhos { margin-top: 12px; }
+.btn.gastei { background: rgba(255, 122, 122, .1); color: var(--red); border-color: rgba(255, 122, 122, .28); }
 .btn.block { width: 100%; }
 .icon-btn {
   width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line2); background: var(--card);

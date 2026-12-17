@@ -77,7 +77,8 @@ async function rodar() {
   const estado0 = await import('../js/dados/estado.js');
   await estado0.carregar();
   confere('primeiro uso: nenhuma fonte, categoria ou separação', !estado0.listar('sources').length && !estado0.listar('categories').length && !estado0.listar('allocations').length);
-  confere('início mostra os primeiros passos', await aguardar(() => $('#view').textContent.includes('Primeiros passos') && $('#view').textContent.includes('Cadastre suas fontes de renda')));
+  confere('início mostra os primeiros passos, começando pelo dinheiro que a pessoa já tem', await aguardar(() => $('#view').textContent.includes('Primeiros passos') && $('#view').textContent.includes('Quanto você tem hoje?') && $('#view').textContent.includes('Anote seu primeiro ganho')));
+  confere('primeiros passos sem "fontes de renda" e "categorias"', !/fontes de renda|categorias/i.test(texto($('.passos'))), texto($('.passos')));
   confere('sem nomes de profissão no app', !/garçom|dízimo|academia|casa da mãe/i.test($('#view').textContent));
 
   // 1. Diária sem fonte cadastrada: o app pede a fonte primeiro e depois segue para a diária
@@ -101,6 +102,12 @@ async function rodar() {
   folha = await folhaCom('Nova diária');
   confere('depois de salvar a fonte, segue para a diária', !!folha);
   confere('diária padrão da fonte preenchida (150,00)', folha.querySelector('[name=diaria]').value === '150,00', folha.querySelector('[name=diaria]').value);
+  const detalhesDaDiaria = folha.querySelector('details.mais-detalhes');
+  confere('nova diária: só o essencial à vista, o resto em "Mais detalhes" fechado', !!detalhesDaDiaria && !detalhesDaDiaria.open && ['hora', 'local', 'status', 'previsto', 'obs'].every(nome => detalhesDaDiaria.querySelector(`[name="${nome}"]`)) && !detalhesDaDiaria.querySelector('[name=diaria], [name=pago], [name=data]'));
+  confere('valor igual ao padrão: sem a opção "usar como diária padrão" na tela', !folha.querySelector('#evento-padrao').offsetHeight);
+  preencher(folha, 'diaria', '170');
+  confere('valor diferente do padrão: oferece "usar como diária padrão"', folha.querySelector('#evento-padrao').offsetHeight > 0);
+  preencher(folha, 'diaria', '150');
   preencher(folha, 'nome', 'Casamento Teste');
   folha.querySelector('[data-extra-adicionar="Hora extra"]').click();
   folha.querySelector('[data-extra-adicionar="Adicional"]').click();
@@ -242,6 +249,9 @@ async function rodar() {
   confere('categoria criada já fica escolhida', folha.querySelector('[name=categoriaId]:checked')?.closest('label').textContent.trim() === 'Moradia');
   preencher(folha, 'nome', 'Aluguel');
   preencher(folha, 'valor', '90');
+  // Conta que volta todo mês e ainda não foi paga: "Mais detalhes" → "Todo mês" e desmarca "Já paguei"
+  preencher(folha, 'freq', 'mensal');
+  folha.querySelector('[name=paga]').click();
   enviar(folha);
   await folhasFechadas();
   const cobranca = await aguardar(() => $$('[data-acao="cobranca-abrir"]').find(botao => botao.textContent.includes('Aluguel')));
@@ -360,7 +370,7 @@ async function rodar() {
   folha = await folhaCom('Marcar diária');
   preencher(folha, 'nome', 'Maria');
   folha.querySelector('[data-funcao="Diarista"]').click();
-  confere('pessoa nova: sem a opção "usar como diária padrão"', folha.querySelector('#trabalho-padrao').hidden);
+  confere('pessoa nova: sem a opção "usar como diária padrão" na tela', !folha.querySelector('#trabalho-padrao').offsetHeight);
   confere('formulário curto: detalhes guardados em "Mais detalhes (opcional)", fechado', !!folha.querySelector('details.mais-detalhes:not([open])') && texto(folha.querySelector('details.mais-detalhes summary')).includes('Mais detalhes'));
   folha.querySelector('details.mais-detalhes summary').click();
   confere('formulário tem descrição, horário, local, extras, status, já paguei, previsão e observações',
@@ -678,6 +688,39 @@ async function rodar() {
     descricao: 'Faxina da casa', hora: '08:00', local: 'Rua das Flores, 25', andamento: 'cancelado', status: 'aPagar', previsto: true }), JSON.stringify(diaDaMaria));
   confere('pessoas: João e Maria (com a diária padrão nova)', estado.listar('workers').map(pessoa => `${pessoa.nome}=${pessoa.diaria}`).sort().join(',') === 'João=10000,Maria=13000', estado.listar('workers').map(pessoa => `${pessoa.nome}=${pessoa.diaria}`).join(','));
   confere('saldo disponível = 50 + 300 − 90 − 100 (diária paga)', saldo.livre === 5000 + 30000 - 9000 - 10000, saldo.livre);
+
+  // 8b. Início fácil: "Recebi" e "Gastei" logo abaixo do saldo, gasto do dia já sai do saldo, e o saldo bate com o bolso
+  await irPara('#/inicio');
+  const saldoDaTela = () => Number(texto($('.hero .big')).replace(/[^\d,-]/g, '').replace(',', '.'));
+  confere('início tem "Recebi" e "Gastei" logo abaixo do saldo', $('.hero + .atalhos [data-acao="ganhos-novo"]')?.textContent.includes('Recebi') && $('.hero + .atalhos [data-acao="despesas-nova"]')?.textContent.includes('Gastei'));
+  $('.atalhos [data-acao="despesas-nova"]').click();
+  folha = await folhaCom('Nova despesa');
+  preencher(folha, 'inicio', '2099-01-10');
+  confere('despesa com data no futuro: "Já paguei" desmarca sozinho', !folha.querySelector('[name=paga]').checked);
+  folha.querySelector('.sheet-x').click();
+  await folhasFechadas();
+  const saldoAntesDoGasto = saldoDaTela();
+  $('.atalhos [data-acao="despesas-nova"]').click();
+  folha = await folhaCom('Nova despesa');
+  confere('despesa nova vem como gasto já pago que não se repete, com o resto em "Mais detalhes"', folha.querySelector('[name=paga]').checked && folha.querySelector('[name=freq]').value === 'unica' && !folha.querySelector('details.mais-detalhes').open);
+  preencher(folha, 'nome', 'Gasolina');
+  preencher(folha, 'valor', '50');
+  enviar(folha);
+  await folhasFechadas();
+  confere('"Gastei" sem mexer em nada: os R$ 50 saem do saldo na hora', await aguardar(() => Math.round((saldoAntesDoGasto - saldoDaTela()) * 100) === 5000), `${saldoAntesDoGasto} → ${saldoDaTela()}`);
+  confere('aviso diz que o gasto já saiu do saldo', textoDoAviso().includes('já saiu do saldo'), textoDoAviso());
+  const cobrancasDaGasolina = (await doBanco('bills')).filter(cobranca => cobranca.nome === 'Gasolina');
+  confere('gasolina não vira conta do mês seguinte (uma cobrança só, paga hoje)', cobrancasDaGasolina.length === 1 && cobrancasDaGasolina[0].status === 'paga' && cobrancasDaGasolina[0].pagoEm === dataDeHoje, JSON.stringify(cobrancasDaGasolina));
+  const passoDoSaldo = await aguardar(() => $('.passos [data-acao="inicio-saldo-de-hoje"]'));
+  confere('primeiros passos ainda perguntam quanto dinheiro a pessoa tem', !!passoDoSaldo && texto(passoDoSaldo).includes('Quanto você tem hoje?'));
+  passoDoSaldo.click();
+  folha = await folhaCom('Quanto dinheiro você tem hoje?');
+  preencher(folha, 'saldo', '1.000,00');
+  enviar(folha);
+  await folhasFechadas();
+  confere('depois de responder, o saldo é exatamente o que a pessoa tem (R$ 1.000,00)', await aguardar(() => texto($('.hero .big')) === 'R$ 1.000,00'), texto($('.hero .big')));
+  confere('com o dinheiro informado e um ganho anotado, os primeiros passos somem', !$('#view').textContent.includes('Primeiros passos'));
+  confere('o acerto do saldo fica no registro de alterações', (await doBanco('audit')).some(registro => registro.msg.replace(/\u00a0/g, ' ').startsWith('Dinheiro de hoje informado: R$ 1.000,00')));
 
   // 9. Todas as telas desenham sem erro e sem travessão
   for (const tela of ['inicio', 'agenda', 'ganhos', 'despesas', 'diaristas', 'mais', 'previsao', 'reserva', 'investimentos', 'distribuicao', 'extrato', 'fontes', 'categorias', 'configuracoes', 'registro', 'atualizacao', 'calculadora']) {

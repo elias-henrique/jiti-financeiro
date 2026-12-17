@@ -82,21 +82,33 @@ export function renderizar() {
 }
 
 // ---------- Formulário de despesa ----------
+/** Como a pergunta "se repete?" aparece no formulário (nas listas continua "Mensal", "Única"…) */
+const REPETICOES = [['unica', 'Não, só esta vez'], ['mensal', 'Todo mês'], ['semanal', 'Toda semana'], ['anual', 'Todo ano']];
+
+/**
+ * Despesa nova já vem como gasto feito agora: não se repete e "Já paguei" marcado, então o saldo desconta na hora.
+ * Conta que volta todo mês (aluguel, luz) é escolhida em "Mais detalhes", junto com o resto do que é opcional.
+ */
 export function abrirFormularioDeDespesa(despesa) {
   const nova = !despesa;
-  const valores = despesa || { nome: '', valor: null, categoriaId: null, inicio: hoje(), freq: 'mensal', conta: 'livre', essencial: true, ativo: true };
+  const valores = despesa || { nome: '', valor: null, categoriaId: null, inicio: hoje(), freq: 'unica', conta: 'livre', essencial: true, ativo: true };
   const categorias = categoriasParaEscolher(valores.categoriaId);
   const opcoesDeCategoria = [{ valor: '', rotulo: 'Sem categoria' }, ...categorias.map(categoria => ({ valor: categoria.id, rotulo: categoria.nome, cor: categoria.cor }))];
   const conteudo = `<form autocomplete="off">
-    ${campoTexto('nome', 'O que é a despesa', valores.nome, 'text', 'required placeholder="Ex.: Aluguel, conta de luz, mercado"')}
+    ${campoTexto('nome', 'O que é a despesa', valores.nome, 'text', 'required placeholder="Ex.: Gasolina, mercado, conta de luz"')}
     ${campoDinheiro('valor', 'Valor', valores.valor, 'required')}
     ${seletorDeOpcoes('categoriaId', 'Categoria', opcoesDeCategoria, valores.categoriaId || '', 'Nova categoria')}
     ${categorias.length ? '' : '<p class="dim small mb">Você ainda não tem categorias. Toque em <b>+ Nova categoria</b> para criar uma (ex.: Aluguel, Alimentação).</p>'}
-    <div class="row">${campoTexto('inicio', nova ? 'Vencimento' : 'Primeiro vencimento', valores.inicio, 'date', 'required')}
-    ${campoSelecao('freq', 'Frequência', Object.entries(FREQUENCIAS), valores.freq)}</div>
-    ${campoSelecao('conta', 'Pagar com', contasParaPagamento(), valores.conta || 'livre')}
-    ${caixaDeMarcacao('essencial', 'Despesa essencial (entra no cálculo da reserva de emergência)', valores.essencial)}
-    ${nova ? caixaDeMarcacao('paga', 'A primeira cobrança já está paga', false) : caixaDeMarcacao('ativo', 'Ativa (gerar as próximas cobranças)', valores.ativo)}
+    ${campoTexto('inicio', nova ? 'Data' : 'Primeiro vencimento', valores.inicio, 'date', 'required')}
+    ${nova ? caixaDeMarcacao('paga', 'Já paguei', true) : ''}
+    <details class="mais-detalhes" ${nova ? '' : 'open'}>
+      <summary>Mais detalhes <em>(opcional)</em><small>Conta que se repete (aluguel, luz), de onde sai o dinheiro e reserva de emergência</small></summary>
+      ${campoSelecao('freq', 'Essa conta se repete?', REPETICOES, valores.freq)}
+      ${nova ? '<p class="dim small mb">Conta que volta todo mês? Escolha “Todo mês”, coloque a data do vencimento e desmarque “Já paguei” se ainda não pagou.</p>' : ''}
+      ${campoSelecao('conta', 'Pagar com', contasParaPagamento(), valores.conta || 'livre')}
+      ${caixaDeMarcacao('essencial', 'Despesa essencial (entra no cálculo da reserva de emergência)', valores.essencial)}
+    </details>
+    ${nova ? '' : caixaDeMarcacao('ativo', 'Ativa (gerar as próximas cobranças)', valores.ativo)}
     ${nova ? '' : '<p class="hint">Alterar valor atualiza as cobranças pendentes futuras. Alterar vencimento ou frequência recria as cobranças pendentes a partir da nova data. Cobranças pagas não mudam.</p>'}
     <button class="btn primary block">${nova ? 'Cadastrar despesa' : 'Salvar alterações'}</button>
     ${nova ? '' : '<button type="button" class="btn danger block mt" data-excluir>Excluir despesa</button>'}</form>`;
@@ -105,6 +117,12 @@ export function abrirFormularioDeDespesa(despesa) {
     titulo: nova ? 'Nova despesa' : 'Editar despesa', conteudo,
     aoMontar(corpo, fechar) {
       const form = corpo.querySelector('form'), campos = form.elements;
+      // Data no futuro ainda não foi paga: desmarca "Já paguei" (a não ser que a pessoa já tenha mexido nele)
+      if (nova) {
+        let pagaMexida = false;
+        campos.paga.addEventListener('change', () => { pagaMexida = true; });
+        campos.inicio.addEventListener('change', () => { if (!pagaMexida && campos.inicio.value) campos.paga.checked = campos.inicio.value <= hoje(); });
+      }
       // "+ Nova categoria": cria a categoria sem sair do formulário e já deixa ela escolhida
       form.querySelector('[data-nova-opcao]').addEventListener('click', () => abrirFormularioDeCategoriaDeDespesa(null, {
         aoSalvar: categoria => acrescentarOpcao(form, 'categoriaId', { valor: categoria.id, rotulo: categoria.nome, cor: categoria.cor }),
@@ -153,12 +171,15 @@ export function abrirFormularioDeDespesa(despesa) {
         await salvar(operacoes, mensagem);
         const novasCobrancas = cobrancasAGerar();
         if (novasCobrancas.length) await salvar(novasCobrancas);
-        if (nova && campos.paga.checked) {
+        const paga = nova && campos.paga.checked;
+        if (paga) {
+          // Gasto de um dia que já passou foi pago naquele dia (o saldo daquela data também desconta)
+          const pagoEm = registro.inicio < dataHoje ? registro.inicio : dataHoje;
           const primeira = obter('bills', idDaCobranca(registro, registro.inicio));
-          if (primeira) await salvar([{ tabela: 'bills', gravar: { ...primeira, status: 'paga', pagoEm: dataHoje, pagoValor: primeira.valor, conta: registro.conta } }], `Despesa paga: ${nome}, ${emReais(primeira.valor)}`);
+          if (primeira) await salvar([{ tabela: 'bills', gravar: { ...primeira, status: 'paga', pagoEm, pagoValor: primeira.valor, conta: registro.conta } }], `Despesa paga: ${nome}, ${emReais(primeira.valor)} em ${formatarData(pagoEm)}`);
         }
         await fechar();
-        avisar(nova ? 'Despesa cadastrada' : 'Despesa atualizada');
+        avisar(!nova ? 'Despesa atualizada' : paga ? 'Despesa paga: já saiu do saldo' : 'Despesa cadastrada');
       };
     },
   });

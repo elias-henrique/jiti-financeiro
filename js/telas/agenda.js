@@ -202,7 +202,13 @@ export function renderizar() {
 // ---------- Formulário do evento (diária) ----------
 const rotuloDaDiaria = atividade => `Valor da diária <em class="dim">(padrão de ${escaparHtml(atividade?.nome || 'sua fonte')}: ${emReais(atividade?.diaria || 0)})</em>`;
 
-/** Cadastro e edição de um evento. dataInicial preenche a data de um evento novo. */
+/** Algum detalhe opcional preenchido? Então "Mais detalhes" já vem aberto */
+const eventoTemDetalhes = valores => !!(valores.hora || valores.local || (valores.extras || []).length || valores.obs || valores.previsto || valores.status !== 'confirmado');
+
+/**
+ * Cadastro e edição de um evento. dataInicial preenche a data de um evento novo.
+ * À vista só o essencial (descrição, data, valor e "Já recebi"); o resto fica em "Mais detalhes", como em Diaristas.
+ */
 export function abrirFormularioDeEvento(evento, dataInicial) {
   const novo = !evento;
   // Atividades ativas + a atividade do próprio evento, mesmo que tenha sido desativada
@@ -218,17 +224,20 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
   const conteudo = `<form autocomplete="off">
     ${atividades.length > 1 ? campoSelecao('sourceId', 'Fonte de renda', atividades.map(atividade => [atividade.id, `${atividade.nome} (${emReais(atividade.diaria)})`]), atividadeId) : `<input type="hidden" name="sourceId" value="${atividadeId}"><p class="muted small mb">Fonte de renda: <b>${escaparHtml(atividades[0].nome)}</b></p>`}
     ${campoTexto('nome', 'Descrição', valores.nome, 'text', 'required placeholder="Ex.: Casamento, faxina, evento da empresa"')}
-    <div class="row">${campoTexto('data', 'Data', valores.data, 'date', 'required')}${campoTexto('hora', 'Horário', valores.hora, 'time')}</div>
-    ${campoTexto('local', 'Local', valores.local, 'text', 'placeholder="Endereço ou nome do local"')}
+    ${campoTexto('data', 'Data', valores.data, 'date', 'required')}
     <div id="evento-diaria">${campoDinheiro('diaria', rotuloDaDiaria(obter('sources', atividadeId)), valores.diaria)}</div>
-    ${caixaDeMarcacao('padrao', 'Usar este valor como diária padrão desta fonte de renda', false)}
-    ${campoDeExtras(valores.extras, 'evento-extras')}
-    <div class="total-line"><span>Total (diária + extras)</span><strong id="evento-total" class="num"></strong></div>
-    ${opcoesSegmentadas('status', Object.entries(STATUS_DO_EVENTO), valores.status, 'Status')}
+    <label class="check" id="evento-padrao" hidden><input type="checkbox" name="padrao"> <span>Usar este valor como diária padrão desta fonte de renda</span></label>
     ${novo ? caixaDeMarcacao('pago', 'Já recebi o valor total', false) : ''}
-    <div id="evento-previsto">${campoTexto('previsto', 'Previsão de pagamento <em class="dim">(opcional)</em>', valores.previsto || '', 'date')}
-      <p class="dim small mb">Sem data, o valor fica só como “a receber”. Com data, se ela passar e você não receber, a diária aparece como atrasada.</p></div>
-    ${campoAreaDeTexto('obs', 'Observações', valores.obs)}
+    <details class="mais-detalhes" ${eventoTemDetalhes(valores) ? 'open' : ''}>
+      <summary>Mais detalhes <em>(opcional)</em><small>Horário, local, valores extras, status, previsão de pagamento e observações</small></summary>
+      <div class="row">${campoTexto('hora', 'Horário', valores.hora, 'time')}${campoTexto('local', 'Local', valores.local, 'text', 'placeholder="Endereço ou nome do local"')}</div>
+      ${campoDeExtras(valores.extras, 'evento-extras')}
+      ${opcoesSegmentadas('status', Object.entries(STATUS_DO_EVENTO), valores.status, 'Status')}
+      <div id="evento-previsto">${campoTexto('previsto', 'Previsão de pagamento', valores.previsto || '', 'date')}
+        <p class="dim small mb">Sem data, o valor fica só como “a receber”. Com data, se ela passar e você não receber, a diária aparece como atrasada.</p></div>
+      ${campoAreaDeTexto('obs', 'Observações', valores.obs)}
+    </details>
+    <div class="total-line"><span>Total (diária + extras)</span><strong id="evento-total" class="num"></strong></div>
     <button class="btn primary block">${novo ? 'Cadastrar diária' : 'Salvar alterações'}</button></form>`;
 
   abrirFolha({
@@ -239,6 +248,9 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
       const atualizarTotal = () => {
         const diaria = lerDinheiro(campos.diaria.value) || 0;
         corpo.querySelector('#evento-total').textContent = emReais(diaria + somaDosExtrasDigitados(form));
+        // "Usar como diária padrão" só aparece quando o valor é diferente do padrão da fonte
+        const padraoDaFonte = obter('sources', campos.sourceId.value)?.diaria || 0;
+        corpo.querySelector('#evento-padrao').hidden = isNaN(lerDinheiro(campos.diaria.value)) || lerDinheiro(campos.diaria.value) === padraoDaFonte;
       };
       form.addEventListener('input', ev => { if (ev.target.name === 'diaria') diariaEditada = true; atualizarTotal(); });
       // "Já recebi o valor total": não precisa de previsão de pagamento
@@ -247,7 +259,8 @@ export function abrirFormularioDeEvento(evento, dataInicial) {
       campos.sourceId.addEventListener?.('change', () => {
         const atividade = obter('sources', campos.sourceId.value);
         corpo.querySelector('#evento-diaria .field > span').innerHTML = rotuloDaDiaria(atividade);
-        if (!diariaEditada) { campos.diaria.value = paraCampoDeDinheiro(atividade?.diaria || 0); atualizarTotal(); }
+        if (!diariaEditada) campos.diaria.value = paraCampoDeDinheiro(atividade?.diaria || 0);
+        atualizarTotal();
       });
       ligarExtras(form, atualizarTotal);
       atualizarTotal();

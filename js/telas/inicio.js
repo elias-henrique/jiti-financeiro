@@ -1,9 +1,9 @@
 // Tela inicial: saldo, primeiros passos, sua agenda (próxima diária em destaque), quem trabalha para você hoje,
 // avisos, resumo do período, pagamentos a receber, próximas contas e gráficos.
-import { listar, configuracoes } from '../dados/estado.js';
-import { saldos, fluxos, aReceber, avisos, previsaoDoMes, situacaoDaReserva, situacaoDosInvestimentos, listarFontes, listarCategoriasDeDespesa, atividadesPorDiaria, categoriasDeDistribuicao, proximasDiarias, diariasParaConfirmar, diasNaData, diaCancelado } from '../financas/index.js';
-import { emReais, quantidade, hoje, periodo, periodosDoGrafico, dataPorExtenso, escaparHtml, somar } from '../utilidades.js';
-import { registrarAcoes, atualizarTela, seletorDePeriodo, acoesDoPeriodo, vazio, barraDeProgresso, icone, botaoAdicionar, graficoDeBarras, graficoDeLinha, barraEmpilhada, abaVisivel, botaoDosValores } from '../interface/index.js';
+import { listar, configuracoes, salvarConfiguracoes } from '../dados/estado.js';
+import { saldos, fluxos, aReceber, avisos, previsaoDoMes, situacaoDaReserva, situacaoDosInvestimentos, atividadesPorDiaria, categoriasDeDistribuicao, proximasDiarias, diariasParaConfirmar, diasNaData, diaCancelado } from '../financas/index.js';
+import { emReais, quantidade, hoje, periodo, periodosDoGrafico, dataPorExtenso, escaparHtml, somar, lerDinheiro } from '../utilidades.js';
+import { registrarAcoes, atualizarTela, seletorDePeriodo, acoesDoPeriodo, vazio, barraDeProgresso, icone, botaoAdicionar, graficoDeBarras, graficoDeLinha, barraEmpilhada, abaVisivel, botaoDosValores, abrirFolha, avisar, campoDinheiro } from '../interface/index.js';
 import { COR } from '../cores.js';
 import { linhaDoEvento, cartaoDaProximaDiaria, confirmacoesDeDiarias } from './agenda.js';
 import { linhaDaCobranca } from './despesas.js';
@@ -24,7 +24,34 @@ let mostrarTodosOsAvisos = false;
 registrarAcoes({
   ...acoesDoPeriodo('inicio', filtros),
   'inicio-mais-avisos': () => { mostrarTodosOsAvisos = true; atualizarTela(); },
+  'inicio-saldo-de-hoje': () => abrirSaldoDeHoje(),
 });
+
+/**
+ * "Quanto dinheiro você tem hoje?": acerta o saldo inicial para o saldo disponível ficar igual ao que a pessoa tem.
+ * No primeiro uso (sem nada anotado) o valor digitado vira o próprio saldo inicial.
+ */
+function abrirSaldoDeHoje() {
+  const conteudo = `<form autocomplete="off">
+    ${campoDinheiro('saldo', 'Quanto você tem agora', null, 'required')}
+    <p class="dim small mb">Some o dinheiro da carteira com o da conta do banco. Dá para mudar depois em Minhas configurações.</p>
+    <button class="btn primary block">Salvar</button></form>`;
+  abrirFolha({
+    titulo: 'Quanto dinheiro você tem hoje?', conteudo,
+    aoMontar(corpo, fechar) {
+      const form = corpo.querySelector('form');
+      form.onsubmit = async ev => {
+        ev.preventDefault();
+        const valor = lerDinheiro(form.elements.saldo.value);
+        if (isNaN(valor)) return avisar('Escreva quanto você tem, por exemplo 150,00');
+        const anterior = configuracoes().saldoInicial || 0, saldoInicial = anterior + valor - saldos().livre;
+        await salvarConfiguracoes({ saldoInicial, saldoInformado: true }, `Dinheiro de hoje informado: ${emReais(valor)} (saldo inicial de ${emReais(anterior)} para ${emReais(saldoInicial)})`);
+        await fechar();
+        avisar('Pronto: o saldo agora bate com o seu dinheiro');
+      };
+    },
+  });
+}
 
 /** Aviso em forma de cartão: ícone, título pequeno, o que é, quando e o valor à direita */
 const htmlDoAviso = aviso => {
@@ -39,12 +66,15 @@ const cartao = ({ link, cor, rotulo, valor, classe = '', rodape = '' }) => `<a c
   <div class="label">${cor ? `<i class="dot" style="background:${cor}"></i>` : ''}${rotulo}</div><div class="val num ${classe}">${valor}</div>${rodape}</a>`;
 const rodape = texto => `<div class="foot">${texto}</div>`;
 
-/** Primeiros passos para quem está começando; some quando tudo estiver feito */
+/**
+ * Primeiros passos para quem está começando; somem quando tudo estiver feito. Primeiro o dinheiro que a pessoa já tem
+ * (senão o saldo nunca bate com o bolso), depois o primeiro ganho. Fontes e categorias são pedidas na hora em que fazem falta.
+ */
 function primeirosPassos() {
+  const ajustes = configuracoes() || {};
   const passos = [
-    { feito: listarFontes().length > 0, titulo: 'Cadastre suas fontes de renda', detalhe: 'De onde vem o seu dinheiro', atributos: 'href="#/fontes"' },
-    { feito: listarCategoriasDeDespesa().length > 0, titulo: 'Crie suas categorias de despesas', detalhe: 'Como você organiza seus gastos', atributos: 'href="#/categorias"' },
-    { feito: listar('incomes').length > 0 || listar('events').length > 0, titulo: 'Registre seu primeiro ganho', detalhe: 'Recebido ou ainda a receber', atributos: 'href="#/ganhos" data-acao="ganhos-novo"' },
+    { feito: !!(ajustes.saldoInformado || ajustes.saldoInicial), titulo: 'Quanto você tem hoje?', detalhe: 'Para o saldo bater com o seu bolso', atributos: 'href="#/configuracoes" data-acao="inicio-saldo-de-hoje"' },
+    { feito: listar('incomes').length > 0 || listar('events').length > 0, titulo: 'Anote seu primeiro ganho', detalhe: 'Recebido ou ainda a receber', atributos: 'href="#/ganhos" data-acao="ganhos-novo"' },
   ];
   const feitos = passos.filter(passo => passo.feito).length;
   if (feitos === passos.length) return '';
@@ -101,6 +131,10 @@ export function renderizar() {
     <div class="hero-topo"><div class="label">Saldo disponível</div>${botaoDosValores()}</div>
     <div class="big num ${saldo.livre < 0 ? 'neg' : ''}">${emReais(saldo.livre)}</div>
     <div class="dim small">Dinheiro que já está com você. Valores a receber só entram quando forem recebidos.</div>
+  </div>
+  <div class="grid2 atalhos">
+    <button class="btn grande receber" data-acao="ganhos-novo">${icone('entrada', 20)} Recebi</button>
+    <button class="btn grande gastei" data-acao="despesas-nova">${icone('saida', 20)} Gastei</button>
   </div>
 
   ${primeirosPassos()}

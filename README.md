@@ -4,6 +4,8 @@ Aplicativo pessoal de finanças para qualquer tipo de trabalhador: quem recebe p
 
 - **Feito para ser simples:** botões grandes, palavras do dia a dia e nada de menus complicados, para quem não tem costume com aplicativos.
 - **Nada vem cadastrado.** Não há profissão, fonte de renda nem categoria de despesa pré-definida: cada pessoa cadastra as suas em **Mais → Minhas configurações**. Na primeira abertura, a tela inicial mostra os primeiros passos.
+- **Recebi e Gastei no início:** logo abaixo do saldo ficam os botões **Recebi** (anota um ganho) e **Gastei** (anota um gasto). Os primeiros passos perguntam primeiro **quanto você tem hoje** (o app acerta o saldo para bater com o dinheiro da carteira e do banco) e depois levam ao primeiro ganho. Fontes de renda e categorias são pedidas só quando fazem falta.
+- **Gasto já sai do saldo:** uma despesa nova vem como gasto feito agora (**Já paguei** marcado, não se repete). Conta que volta todo mês, como aluguel ou luz, é escolhida em **Mais detalhes → Essa conta se repete?**. Com a data no futuro, **Já paguei** se desmarca sozinho.
 
 - Funciona **offline**, sem login e sem nuvem. A internet só é usada pelo APK para procurar uma versão nova do app no GitHub.
 - Os dados ficam **só no aparelho** (banco local IndexedDB).

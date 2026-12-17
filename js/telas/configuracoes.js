@@ -22,7 +22,7 @@ registrarAcoes({
     const saldo = lerDinheiro(document.querySelector('#configuracoes-saldo').value);
     if (isNaN(saldo)) return avisar('Valor inválido');
     const anterior = configuracoes().saldoInicial || 0;
-    await salvarConfiguracoes({ saldoInicial: saldo }, `Saldo inicial alterado de ${emReais(anterior)} para ${emReais(saldo)}`);
+    await salvarConfiguracoes({ saldoInicial: saldo, saldoInformado: true }, `Saldo inicial alterado de ${emReais(anterior)} para ${emReais(saldo)}`);
     avisar('Saldo inicial atualizado');
   },
   'lembretes-testar': () => {
